@@ -1,24 +1,25 @@
 package com.example.notebookia.ui.ink
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -43,44 +44,44 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.notebookia.data.ai.AiCredentialStore
 import com.example.notebookia.data.ai.AiProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private val DarkSurface  = Color(0xFF1A1A2E)
-private val DarkSurface2 = Color(0xFF16213E)
-private val AccentBlue   = Color(0xFF0066A8)
-private val AccentGold   = Color(0xFFFBBC04)
+private val PageBg = Color(0xFFF6F8FB)
+private val CardBg = Color(0xFFFFFFFF)
+private val CardBorder = Color(0xFFE2E8F0)
+private val InkPrimary = Color(0xFF0F172A)
+private val InkMuted = Color(0xFF64748B)
+private val AccentBlue = Color(0xFF155EEF)
 
 @Composable
 internal fun AiConnectionsScreen(onBack: () -> Unit) {
-    val context         = LocalContext.current
+    val context = LocalContext.current
     val credentialStore = remember(context) { AiCredentialStore(context.applicationContext) }
-    val coroutineScope  = rememberCoroutineScope()
-    val statusBarPad    = WindowInsets.statusBars.asPaddingValues()
+    val coroutineScope = rememberCoroutineScope()
 
     var selectedProvider by remember { mutableStateOf(AiProvider.GEMINI) }
-    var apiKey           by remember { mutableStateOf("") }
-    var isConfigured     by remember { mutableStateOf(false) }
-    var isLoading        by remember { mutableStateOf(true) }
-    var isSaving         by remember { mutableStateOf(false) }
-    var statusMessage    by remember { mutableStateOf<String?>(null) }
-    var isError          by remember { mutableStateOf(false) }
+    var apiKey by remember { mutableStateOf("") }
+    var isConfigured by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(true) }
+    var isSaving by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedProvider) {
-        apiKey        = ""
+        apiKey = ""
         statusMessage = null
-        isError       = false
-        isLoading     = true
+        isError = false
+        isLoading = true
         try {
             isConfigured = credentialStore.hasCredential(selectedProvider)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            isConfigured  = false
+            isConfigured = false
             statusMessage = "Kayıtlı anahtar okunamadı."
-            isError       = true
+            isError = true
         } finally {
             isLoading = false
         }
@@ -89,18 +90,19 @@ internal fun AiConnectionsScreen(onBack: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkSurface),
+            .background(PageBg)
+            .safeDrawingPadding()
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             modifier = Modifier
+                .widthIn(max = 640.dp)
                 .fillMaxSize()
-                .padding(top = statusBarPad.calculateTopPadding())
-                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            // ── Top bar ───────────────────────────────────────────────────────
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -108,43 +110,52 @@ internal fun AiConnectionsScreen(onBack: () -> Unit) {
             ) {
                 TextButton(
                     onClick = onBack,
-                    colors  = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.textButtonColors(contentColor = AccentBlue),
                 ) {
-                    Text("← Tuvale dön")
+                    Text("Tuvale dön", fontWeight = FontWeight.Medium)
                 }
-                Text("✨", fontSize = 24.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NotebookIcon(NotebookGlyph.AI, tint = AccentBlue, size = 20.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "BYOK",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AccentBlue,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
 
-            // ── Header ────────────────────────────────────────────────────────
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text  = "Yapay Zekâ Bağlantıları",
+                    text = "Yapay Zekâ Bağlantıları",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
+                    color = InkPrimary,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text  = "Kendi API anahtarını ekle (BYOK). Anahtarlar Android Keystore ile şifreli saklanır.",
+                    text = "Kendi API anahtarını ekle. Anahtarlar Android Keystore AES-256-GCM ile cihazda şifrelenir.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = InkMuted,
                 )
             }
 
-            // ── Provider Card ─────────────────────────────────────────────────
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = DarkSurface2,
+                color = CardBg,
+                shadowElevation = 2.dp,
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .border(1.dp, CardBorder, RoundedCornerShape(20.dp))
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text(
                         "Dış AI Sağlayıcısı",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
+                        color = InkPrimary,
                         fontWeight = FontWeight.SemiBold,
                     )
 
@@ -152,86 +163,88 @@ internal fun AiConnectionsScreen(onBack: () -> Unit) {
                         AiProvider.entries.forEach { provider ->
                             FilterChip(
                                 selected = provider == selectedProvider,
-                                onClick  = {
+                                onClick = {
                                     if (!isSaving) {
                                         selectedProvider = provider
                                         isError = false
                                     }
                                 },
-                                label   = { Text(provider.displayName) },
+                                label = { Text(provider.displayName) },
                                 enabled = !isSaving,
-                                colors  = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentBlue,
-                                    selectedLabelColor     = Color.White,
-                                    containerColor         = Color.White.copy(alpha = 0.08f),
-                                    labelColor             = Color.White.copy(alpha = 0.65f),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFFEBF2FE),
+                                    selectedLabelColor = AccentBlue,
+                                    containerColor = PageBg,
+                                    labelColor = InkMuted,
                                 ),
                             )
                         }
                     }
 
                     OutlinedTextField(
-                        value           = apiKey,
-                        onValueChange   = { apiKey = it },
-                        modifier        = Modifier.fillMaxWidth(),
-                        label           = { Text("${selectedProvider.displayName} API Anahtarı") },
-                        placeholder     = { Text("Anahtarı buraya yapıştır") },
-                        singleLine      = true,
-                        enabled         = !isLoading && !isSaving,
+                        value = apiKey,
+                        onValueChange = { apiKey = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("${selectedProvider.displayName} API Anahtarı") },
+                        placeholder = { Text("Anahtarı buraya yapıştır") },
+                        singleLine = true,
+                        enabled = !isLoading && !isSaving,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(
-                            keyboardType       = KeyboardType.Password,
+                            keyboardType = KeyboardType.Password,
                             autoCorrectEnabled = false,
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor   = AccentBlue,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-                            focusedLabelColor    = AccentBlue,
-                            unfocusedLabelColor  = Color.White.copy(alpha = 0.5f),
-                            focusedTextColor     = Color.White,
-                            unfocusedTextColor   = Color.White.copy(alpha = 0.85f),
-                            cursorColor          = AccentBlue,
+                            focusedBorderColor = AccentBlue,
+                            unfocusedBorderColor = CardBorder,
+                            focusedLabelColor = AccentBlue,
+                            unfocusedLabelColor = InkMuted,
+                            focusedTextColor = InkPrimary,
+                            unfocusedTextColor = InkPrimary,
+                            cursorColor = AccentBlue,
                         ),
                     )
 
                     when {
-                        isLoading    -> Text(
+                        isLoading -> Text(
                             "Güvenli kayıt kontrol ediliyor…",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.5f),
+                            color = InkMuted,
                         )
+
                         isConfigured -> Text(
-                            "✓ Bu sağlayıcı için cihazda şifreli anahtar mevcut.",
+                            "Bu sağlayıcı için cihazda şifreli bir anahtar kayıtlı.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = AccentGold,
+                            color = Color(0xFF079455),
+                            fontWeight = FontWeight.Medium,
                         )
                     }
 
                     Button(
                         onClick = {
-                            isError       = false
+                            isError = false
                             statusMessage = null
                             coroutineScope.launch {
                                 isSaving = true
                                 try {
                                     credentialStore.saveCredential(selectedProvider, apiKey)
-                                    apiKey        = ""
-                                    isConfigured  = true
-                                    statusMessage = "✓ Anahtar bu cihazda şifreli kaydedildi."
+                                    apiKey = ""
+                                    isConfigured = true
+                                    statusMessage = "Anahtar bu cihazda şifreli olarak kaydedildi."
                                 } catch (e: Exception) {
                                     if (e is CancellationException) throw e
-                                    statusMessage = "⚠ Anahtar kaydedilemedi. Girdiyi kontrol et."
-                                    isError       = true
+                                    statusMessage = "Anahtar kaydedilemedi. Girdiyi kontrol et."
+                                    isError = true
                                 } finally {
                                     isSaving = false
                                 }
                             }
                         },
-                        enabled  = !isLoading && !isSaving && apiKey.isNotBlank(),
+                        enabled = !isLoading && !isSaving && apiKey.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
-                        colors   = ButtonDefaults.buttonColors(
+                        colors = ButtonDefaults.buttonColors(
                             containerColor = AccentBlue,
-                            contentColor   = Color.White,
+                            contentColor = Color.White,
                         ),
                         shape = RoundedCornerShape(12.dp),
                     ) {
@@ -241,80 +254,86 @@ internal fun AiConnectionsScreen(onBack: () -> Unit) {
                     if (isConfigured) {
                         OutlinedButton(
                             onClick = {
-                                isError       = false
+                                isError = false
                                 statusMessage = null
                                 coroutineScope.launch {
                                     isSaving = true
                                     try {
                                         credentialStore.removeCredential(selectedProvider)
-                                        isConfigured  = false
-                                        apiKey        = ""
+                                        isConfigured = false
+                                        apiKey = ""
                                         statusMessage = "Anahtar cihazdan silindi."
                                     } catch (e: Exception) {
                                         if (e is CancellationException) throw e
-                                        statusMessage = "⚠ Kayıt silinemedi."
-                                        isError       = true
+                                        statusMessage = "Kayıt silinemedi."
+                                        isError = true
                                     } finally {
                                         isSaving = false
                                     }
                                 }
                             },
-                            enabled  = !isSaving,
+                            enabled = !isSaving,
                             modifier = Modifier.fillMaxWidth(),
-                            colors   = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color(0xFFFF6B6B),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = Color(0xFFD92D20),
                             ),
                             shape = RoundedCornerShape(12.dp),
-                        )  {
+                        ) {
                             Text("Kayıtlı Anahtarı Sil")
                         }
                     }
                 }
             }
 
-            // ── Status Message ─────────────────────────────────────────────
             statusMessage?.let { message ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isError)
-                        Color(0xFFFF6B6B).copy(alpha = 0.15f)
-                    else AccentGold.copy(alpha = 0.12f),
+                    color = if (isError) Color(0xFFFEF3F2) else Color(0xFFECFDF3),
                 ) {
                     Text(
-                        text     = message,
-                        modifier = Modifier.padding(14.dp),
-                        style    = MaterialTheme.typography.bodyMedium,
-                        color    = if (isError) Color(0xFFFF6B6B) else AccentGold,
+                        text = message,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isError) Color(0xFFB42318) else Color(0xFF067647),
                     )
                 }
             }
 
-            // ── Info Card ─────────────────────────────────────────────────
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = DarkSurface2,
+                color = CardBg,
+                shadowElevation = 1.dp,
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .border(1.dp, CardBorder, RoundedCornerShape(20.dp))
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        NotebookIcon(NotebookGlyph.LOCK_ON, tint = InkPrimary, size = 18.dp)
+                        Text(
+                            "Gizlilik ve Yerel Yapay Zekâ",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = InkPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     Text(
-                        "🔒  Gizlilik & Güvenlik",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        "Anahtarlar Android Keystore AES-256-GCM ile şifrelenir ve cihaz yedeklerine dahil edilmez.",
+                        "Anahtarlar cihaz yedeklerine alınmayan özel alanda tutulur. Dış AI istekleri yalnızca senin tetiklediğin sayfa veya seçimlerle çalışacak şekilde tasarlanmıştır.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = InkMuted,
                     )
                     Text(
-                        "🤖  Yerel LiteRT modeli ve Ollama bağlantısı sonraki aşamalarda eklenecek.",
+                        "Yerel LiteRT şekil tanıma ve Gemma/Qwen özetleme motoru sonraki adımlarda çevrimdışı olarak entegre edilecektir.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = AccentGold.copy(alpha = 0.8f),
+                        color = AccentBlue,
                     )
                 }
             }

@@ -18,8 +18,6 @@
             android:name=".MainActivity"
             android:exported="true"
             android:theme="@style/Theme.NotebookIA"
-            android:screenOrientation="fullSensor"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
