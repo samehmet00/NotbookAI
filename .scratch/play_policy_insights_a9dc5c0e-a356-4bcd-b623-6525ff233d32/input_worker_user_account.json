@@ -1,0 +1,26 @@
+{
+    "APP_DIR": "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app",
+    "APP_NAME": "app_name",
+    "GOAL_NAME": "user_account",
+    "PACKAGE_NAME": "com.example.notebookia",
+    "REPO_ROOT": "/Users/mehmetsa00/.android-studio/skills/play-policy-insights",
+    "TARGET_SDK": 37,
+    "TEMP_DIR": "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/.scratch/play_policy_insights_a9dc5c0e-a356-4bcd-b623-6525ff233d32",
+    "data_sources": {
+        "FILES_AND_DOCS": [
+            "src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt (Pattern: application/pdf)"
+        ],
+        "USER_ACCOUNT": [
+            "src/main/java/com/example/notebookia/data/ai/AiCredentialStore.kt (Pattern: credentials)",
+            "src/main/java/com/example/notebookia/ui/ink/ShapeRecognizer.kt (Pattern: uid)"
+        ]
+    },
+    "disclosure": [
+        "src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt (Pattern: AlertDialog)",
+        "src/main/res/xml/backup_rules.xml (Pattern: share)",
+        "src/main/res/xml/data_extraction_rules.xml (Pattern: share)"
+    ],
+    "found_urls": [],
+    "requested_permissions": {},
+    "semantic_files": {}
+}

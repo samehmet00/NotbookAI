@@ -1,0 +1,47 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "FILES_AND_DOCS",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/NotebookApp.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/RecentPdfStore.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/res/xml/backup_rules.xml",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/res/xml/data_extraction_rules.xml"
+      ],
+      "evidence": "HomeScreen.kt uses ActivityResultContracts.OpenDocument and takes only FLAG_GRANT_READ_URI_PERMISSION after the user selects a URI (lines 82-93); the PDF picker is launched for application/pdf (around line 194). NotebookApp.kt passes the URI/title to RecentPdfStore (lines 58-83). RecentPdfStore.kt filters recents against persisted read grants and stores only URI/title/time in private SharedPreferences (lines 13-50). backup_rules.xml and data_extraction_rules.xml exclude recent_pdf_files.xml from backups/device transfer. InkPlaygroundScreen.kt opens a local file descriptor and renders page 0 with Android PdfRenderer (lines 1302-1328). No off-device sink for this file data is present in the inspected flow.",
+      "recommendation": "Keep the SAF picker and read-only per-URI grant. Continue excluding recent URI/name metadata from backup. Reassess Data Safety and disclosure requirements before adding any background or automatic upload of document contents or metadata.",
+      "is_transferred": false,
+      "user_initiated": true,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "On-device PDF opening, previewing, and recent-file navigation",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "USER_ACCOUNT",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/ai/AiCredentialStore.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/AiConnectionsScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/build.gradle.kts",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/ShapeRecognizer.kt"
+      ],
+      "evidence": "AiConnectionsScreen.kt accepts a user-entered provider API key in a password field and saves it only after the user taps the save button (approximately lines 194-245). AiCredentialStore.kt writes credentials under applicationContext.noBackupFilesDir (line 42) and encrypts them with Android Keystore AES-GCM (lines 131-147 and 188-208); removeCredential deletes the key when the last credential is removed (lines 71-82). The inspected store has no network calls; app/build.gradle.kts contains no analytics or AI network SDK. ShapeRecognizer.kt contains no UID field/reference despite the supplied pattern, so that part of the input is not evidence of a transmitted account identifier.",
+      "recommendation": "Keep credential storage device-bound and excluded from backups. Before enabling an AI provider request, verify the exact data sent and destination, then update Play Data Safety declarations and disclosure/consent behavior as required for the actual transfer path.",
+      "is_transferred": false,
+      "user_initiated": true,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local configuration of user-supplied AI provider credentials",
+      "linked_to_user": true
+    }
+  ]
+}
