@@ -47,6 +47,7 @@ internal fun recognizeInkShape(ink: CanvasElement.Ink): CanvasElement.Shape? {
         color = stroke.brush.composeColor,
         strokeWidth = stroke.brush.size,
         vertices = recognized.vertices,
+        pageIndex = ink.pageIndex,
     )
 }
 
@@ -162,10 +163,10 @@ internal fun recognizeShapeFromPoints(rawPoints: List<Offset>): RecognizedShape?
     }
 
     val isRectangle = rectError <= 0.145f &&
-        maxRectDist <= 0.42f &&
-        cornersVisited >= 3 &&
-        areaRatio >= 0.78f &&
-        (rectError + 0.02f < ellipseError || areaRatio >= 0.87f)
+            maxRectDist <= 0.42f &&
+            cornersVisited >= 3 &&
+            areaRatio >= 0.78f &&
+            (rectError + 0.02f < ellipseError || areaRatio >= 0.87f)
 
     if (isRectangle) {
         return RecognizedShape(
@@ -176,9 +177,9 @@ internal fun recognizeShapeFromPoints(rawPoints: List<Offset>): RecognizedShape?
     }
 
     val isEllipse = ellipseError <= 0.155f &&
-        ellipseStdDev <= 0.18f &&
-        areaRatio in 0.60f..0.90f &&
-        cornersVisited <= 2
+            ellipseStdDev <= 0.18f &&
+            areaRatio in 0.60f..0.90f &&
+            cornersVisited <= 2
 
     if (isEllipse) {
         // Snap nearly-circular strokes to exact circle if aspect is close to 1

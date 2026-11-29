@@ -25,6 +25,8 @@ internal enum class NotebookGlyph {
     MARKER,
     HIGHLIGHTER,
     ERASER,
+    TEXT,
+    NOTE_PANEL,
     LINE,
     ARROW,
     RECTANGLE,
@@ -144,6 +146,28 @@ internal fun NotebookIcon(
                 drawLine(tint, Offset(w * 0.48f, h * 0.82f), Offset(w * 0.84f, h * 0.82f), sw, cap = StrokeCap.Round)
             }
 
+            NotebookGlyph.TEXT -> {
+                drawLine(tint, Offset(w * 0.20f, h * 0.22f), Offset(w * 0.80f, h * 0.22f), sw * 1.15f, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.20f, h * 0.22f), Offset(w * 0.20f, h * 0.30f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.80f, h * 0.22f), Offset(w * 0.80f, h * 0.30f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.50f, h * 0.22f), Offset(w * 0.50f, h * 0.80f), sw * 1.15f, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.38f, h * 0.80f), Offset(w * 0.62f, h * 0.80f), sw, StrokeCap.Round)
+            }
+
+            NotebookGlyph.NOTE_PANEL -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.18f, h * 0.16f),
+                    size = Size(w * 0.64f, h * 0.68f),
+                    cornerRadius = CornerRadius(w * 0.10f, w * 0.10f),
+                    style = stroke,
+                )
+                drawLine(tint, Offset(w * 0.54f, h * 0.16f), Offset(w * 0.54f, h * 0.84f), sw * 0.9f)
+                drawLine(tint, Offset(w * 0.28f, h * 0.36f), Offset(w * 0.44f, h * 0.36f), sw * 0.9f, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.28f, h * 0.52f), Offset(w * 0.44f, h * 0.52f), sw * 0.9f, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.28f, h * 0.68f), Offset(w * 0.40f, h * 0.68f), sw * 0.9f, StrokeCap.Round)
+            }
+
             NotebookGlyph.LINE -> {
                 drawLine(tint, Offset(w * 0.20f, h * 0.80f), Offset(w * 0.80f, h * 0.20f), sw * 1.15f, StrokeCap.Round)
                 drawCircle(tint, sw * 1.1f, Offset(w * 0.20f, h * 0.80f))
@@ -203,7 +227,7 @@ internal fun NotebookIcon(
             NotebookGlyph.PARALLELOGRAM,
             NotebookGlyph.TRAPEZOID,
             NotebookGlyph.STAR,
-            -> {
+                -> {
                 val points = when (glyph) {
                     NotebookGlyph.DIAMOND -> listOf(
                         Offset(w * .5f, h * .12f), Offset(w * .88f, h * .5f),
@@ -258,10 +282,8 @@ internal fun NotebookIcon(
             }
 
             NotebookGlyph.PAN -> {
-                // Four-way pan/move arrows
                 drawLine(tint, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f, h * 0.86f), sw, StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.14f, h * 0.5f), Offset(w * 0.86f, h * 0.5f), sw, StrokeCap.Round)
-                // Arrowheads
                 val a = w * 0.12f
                 drawLine(tint, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f - a, h * 0.14f + a), sw, StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f + a, h * 0.14f + a), sw, StrokeCap.Round)
@@ -334,7 +356,6 @@ internal fun NotebookIcon(
             }
 
             NotebookGlyph.AI -> {
-                // Four-point sparkle + smaller star
                 val big = Path().apply {
                     moveTo(w * 0.46f, h * 0.14f)
                     quadraticTo(w * 0.48f, h * 0.44f, w * 0.78f, h * 0.46f)
@@ -450,6 +471,7 @@ internal fun DrawingTool.toGlyph(): NotebookGlyph = when (this) {
     DrawingTool.MARKER -> NotebookGlyph.MARKER
     DrawingTool.HIGHLIGHTER -> NotebookGlyph.HIGHLIGHTER
     DrawingTool.ERASER -> NotebookGlyph.ERASER
+    DrawingTool.TEXT -> NotebookGlyph.TEXT
     DrawingTool.LINE -> NotebookGlyph.LINE
     DrawingTool.ARROW -> NotebookGlyph.ARROW
     DrawingTool.RECTANGLE -> NotebookGlyph.RECTANGLE

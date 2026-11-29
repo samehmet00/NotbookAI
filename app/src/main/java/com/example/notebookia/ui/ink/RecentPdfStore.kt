@@ -1,8 +1,9 @@
 package com.example.notebookia.ui.ink
 
-import android.content.Context
-import android.net.Uri
 import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.core.content.edit
 import com.example.notebookia.data.document.DocumentFormat
 import java.util.Locale
@@ -34,9 +35,21 @@ internal class RecentPdfStore(context: Context) {
 
     fun add(uri: Uri, title: String, format: DocumentFormat = DocumentFormat.PDF): List<RecentPdf> {
         val updated = (
-            listOf(RecentPdf(uri.toString(), title, System.currentTimeMillis(), format)) +
-                load().filterNot { it.uri == uri.toString() }
-            ).take(MAX_RECENTS)
+                listOf(RecentPdf(uri.toString(), title, System.currentTimeMillis(), format)) +
+                        load().filterNot { it.uri == uri.toString() }
+                ).take(MAX_RECENTS)
+        save(updated)
+        return updated
+    }
+
+    fun remove(uriString: String): List<RecentPdf> {
+        runCatching {
+            resolver.releasePersistableUriPermission(
+                Uri.parse(uriString),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        val updated = load().filterNot { it.uri == uriString }
         save(updated)
         return updated
     }

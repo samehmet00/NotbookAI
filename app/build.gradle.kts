@@ -2,7 +2,15 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
 }
+
+val releaseStoreFile = providers.gradleProperty("NOTEBOOKIA_RELEASE_STORE_FILE").orNull
+val releaseStorePassword = providers.gradleProperty("NOTEBOOKIA_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAlias = providers.gradleProperty("NOTEBOOKIA_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.gradleProperty("NOTEBOOKIA_RELEASE_KEY_PASSWORD").orNull
+val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+    .all { !it.isNullOrBlank() }
 
 android {
     namespace = "com.example.notebookia"
@@ -11,7 +19,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.notebookia"
+        applicationId = "com.example.notebookai"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
@@ -20,8 +28,20 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -52,6 +72,10 @@ dependencies {
     implementation(libs.androidx.ink.nativeloader)
     implementation(libs.androidx.ink.rendering)
     implementation(libs.androidx.ink.strokes)
+    implementation(libs.androidx.ink.storage)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.input.motionprediction)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

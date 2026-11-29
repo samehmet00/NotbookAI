@@ -5,12 +5,14 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,8 +26,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,22 +36,40 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.notebookia.data.document.DocumentFormat
-import androidx.compose.ui.platform.LocalContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val WordBlue = Color(0xFF185ABD)
+private val WordBlueTint = Color(0xFFEBF2FC)
+private val PageBackground = Color(0xFFF5F6F8)
+private val BorderSubtle = Color(0xFFE1E5EC)
+private val TextPrimary = Color(0xFF1B2430)
+private val TextSecondary = Color(0xFF5E6B7A)
+private val TextMuted = Color(0xFF8792A0)
 
 internal data class HomeTemplate(
     val id: String,
@@ -60,11 +80,11 @@ internal data class HomeTemplate(
 )
 
 internal val homeTemplates = listOf(
-    HomeTemplate("blank", "Boş sayfa", "Temiz bir tuval", PaperStyle.BLANK, Color(0xFF1677A8)),
-    HomeTemplate("dots", "Noktalı notlar", "Serbest not ve çizimler", PaperStyle.DOT, Color(0xFF4B7A62)),
-    HomeTemplate("grid", "Kareli plan", "Düzenli notlar ve şemalar", PaperStyle.GRID, Color(0xFF735DC8)),
-    HomeTemplate("lined", "Çizgili defter", "Yazı yazmak için", PaperStyle.LINED, Color(0xFFE28A3B)),
-    HomeTemplate("dark", "Koyu tuval", "Gece çalışmaları için", PaperStyle.DARK_GRID, Color(0xFF64748B)),
+    HomeTemplate("blank", "Boş belge", "Temiz sayfa", PaperStyle.BLANK, WordBlue),
+    HomeTemplate("lined", "Çizgili defter", "Not ve metinler", PaperStyle.LINED, Color(0xFFE28A3B)),
+    HomeTemplate("grid", "Kareli plan", "Şema ve tablolar", PaperStyle.GRID, Color(0xFF735DC8)),
+    HomeTemplate("dots", "Noktalı sayfa", "Serbest çizim", PaperStyle.DOT, Color(0xFF4B7A62)),
+    HomeTemplate("dark", "Koyu tuval", "Gece modu", PaperStyle.DARK_GRID, Color(0xFF64748B)),
 )
 
 internal data class RecentPdf(
@@ -74,18 +94,47 @@ internal data class RecentPdf(
     val format: DocumentFormat = DocumentFormat.PDF,
 )
 
+private enum class HomeFilterTab(val label: String) {
+    ALL("Tümü"),
+    NOTES("Notlarım"),
+    FILES("Dosyalar"),
+}
+
+private sealed interface RecentEntry {
+    val id: String
+    val title: String
+    val subtitle: String
+    val timestampMillis: Long
+
+    data class NoteItem(val note: InkNoteSummary, val paperLabel: String) : RecentEntry {
+        override val id: String = "note_${note.hashCode()}_${note.updatedAtMillis}"
+        override val title: String = note.title
+        override val subtitle: String = paperLabel
+        override val timestampMillis: Long = note.updatedAtMillis
+    }
+
+    data class FileItem(val pdf: RecentPdf) : RecentEntry {
+        override val id: String = "file_${pdf.uri}"
+        override val title: String = pdf.title
+        override val subtitle: String = pdf.format.label
+        override val timestampMillis: Long = pdf.openedAtMillis
+    }
+}
+
 @Composable
 internal fun HomeScreen(
     recentPdfs: List<RecentPdf>,
+    savedNotes: List<InkNoteSummary>,
     onCreateDocument: (HomeTemplate) -> Unit,
-    onCreateEditable: (DocumentFormat, Boolean) -> Unit,
     onOpenFile: (Uri, String, DocumentFormat, Boolean) -> Unit,
     onOpenRecent: (RecentPdf) -> Unit,
+    onOpenNote: (InkNoteSummary) -> Unit,
 ) {
     val context = LocalContext.current
-    val openFile = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedTab by remember { mutableStateOf(HomeFilterTab.ALL) }
+
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val title = context.displayName(uri)
             val format = runCatching {
@@ -103,236 +152,258 @@ internal fun HomeScreen(
         }
     }
 
-    Scaffold(containerColor = Color(0xFFF4F6F8)) { innerPadding ->
+    val allEntries = remember(savedNotes, recentPdfs) {
+        val notes = savedNotes.map { note ->
+            val paperLabel = PaperStyle.entries.firstOrNull { it.name == note.paperStyleName }?.label ?: "Not"
+            RecentEntry.NoteItem(note, paperLabel)
+        }
+        val files = recentPdfs.map { RecentEntry.FileItem(it) }
+        (notes + files).sortedByDescending { it.timestampMillis }
+    }
+
+    val filteredEntries = remember(allEntries, selectedTab, searchQuery) {
+        val byTab = when (selectedTab) {
+            HomeFilterTab.ALL -> allEntries
+            HomeFilterTab.NOTES -> allEntries.filterIsInstance<RecentEntry.NoteItem>()
+            HomeFilterTab.FILES -> allEntries.filterIsInstance<RecentEntry.FileItem>()
+        }
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            byTab.take(15)
+        } else {
+            byTab.filter {
+                it.title.contains(q, ignoreCase = true) || it.subtitle.contains(q, ignoreCase = true)
+            }.take(15)
+        }
+    }
+
+    Scaffold(containerColor = PageBackground) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 20.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 1120.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = 24.dp),
+            // Word tarzı üst gezinme ve arama şeridi
+            Surface(
+                color = Color.White,
+                border = BorderStroke(1.dp, BorderSubtle),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Surface(
-                        modifier = Modifier.size(36.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF174B70),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("N", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                        }
-                    }
-                    Text(
-                        "NOTEBOOK IA",
-                        color = Color(0xFF31536B),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        letterSpacing = 1.4.sp,
-                    )
-                    Spacer(Modifier.weight(1f))
-                }
-
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    "Belgelerin için\nsade bir çalışma alanı.",
-                    color = Color(0xFF142F43),
-                    fontSize = 32.sp,
-                    lineHeight = 38.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Word ve Excel dosyalarını aç, düzenle ve dışa aktar.",
-                    color = Color(0xFF647789),
-                    fontSize = 15.sp,
-                )
-
-                Spacer(Modifier.height(16.dp))
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFF174B70), Color(0xFF287DA0)),
-                            ),
-                        )
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        .padding(vertical = 12.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = 1080.dp)
+                            .fillMaxWidth()
+                            .align(Alignment.CenterHorizontally)
+                            .padding(horizontal = 22.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(34.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            color = WordBlue,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "N",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                )
+                            }
+                        }
                         Text(
-                            "Çalışma alanın",
-                            color = Color(0xFFCBE7F5),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            "Bir PDF aç veya\nşablon seç.",
-                            color = Color.White,
-                            fontSize = 22.sp,
-                            lineHeight = 27.sp,
+                            text = "NotebookIA",
+                            color = TextPrimary,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Spacer(Modifier.height(16.dp))
-                        Button(
+
+                        Spacer(Modifier.weight(1f))
+
+                        OutlinedButton(
                             onClick = { openFile.launch(supportedMimeTypes) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = Color(0xFF174B70),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, WordBlue.copy(alpha = 0.35f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = WordBlueTint.copy(alpha = 0.45f),
+                                contentColor = WordBlue,
                             ),
-                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
-                            Text("Dosya aç", fontWeight = FontWeight.SemiBold)
+                            FolderGlyph(tint = WordBlue, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text("Dosya aç", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    Surface(
-                        modifier = Modifier.size(84.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        color = Color.White.copy(alpha = 0.12f),
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Arama kutusu
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 1080.dp)
+                            .fillMaxWidth()
+                            .align(Alignment.CenterHorizontally)
+                            .padding(horizontal = 22.dp),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("DOC", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        }
+                        WordSearchBar(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                        )
                     }
                 }
+            }
 
-                Spacer(Modifier.height(18.dp))
-                Text("Yeni belge", color = Color(0xFF142F43), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onCreateEditable(DocumentFormat.WORD, false) }) { Text("Word") }
-                    OutlinedButton(onClick = { onCreateEditable(DocumentFormat.SPREADSHEET, false) }) { Text("Excel") }
-                    OutlinedButton(onClick = { onCreateEditable(DocumentFormat.WORD, true) }) { Text("Form") }
-                }
-
-                Spacer(Modifier.height(24.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Column {
-                        Text(
-                            "Şablondan başla",
-                            color = Color(0xFF142F43),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "Boş sayfa ve hazır çalışma düzenleri",
-                            color = Color(0xFF718394),
-                            fontSize = 13.sp,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text("5 şablon", color = Color(0xFF718394), fontSize = 12.sp)
-                }
-                Spacer(Modifier.height(14.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(homeTemplates, key = { it.id }) { template ->
-                        TemplateCard(template = template) { onCreateDocument(template) }
-                    }
-                }
-
-                Spacer(Modifier.height(30.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text(
-                            "Son dosyalar",
-                            color = Color(0xFF142F43),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "Son kullandığın dosyalara buradan dön",
-                            color = Color(0xFF718394),
-                            fontSize = 13.sp,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (recentPdfs.isNotEmpty()) {
-                        Text(
-                            "${recentPdfs.size} dosya",
-                            color = Color(0xFF718394),
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-
-                if (recentPdfs.isEmpty()) {
-                    Card(
+            // Ana içerik alanı
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 1080.dp)
+                    .fillMaxWidth()
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                // 1. Bölüm: Yeni (Word Şablon Şeridi)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 17.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(46.dp),
-                                shape = RoundedCornerShape(15.dp),
-                                color = Color(0xFFEAF2F7),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("DOC", color = Color(0xFF174B70), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Yeni",
+                                color = TextPrimary,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Boş sayfayla başlayın veya hazır düzen seçin",
+                                color = TextSecondary,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(homeTemplates, key = { it.id }) { template ->
+                            WordTemplateCard(template = template) {
+                                onCreateDocument(template)
+                            }
+                        }
+                    }
+                }
+
+                // 2. Bölüm: Son Kullanılanlar (Word Tablo Görünümü)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Son kullanılanlar",
+                            color = TextPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+
+                        // Word filtre sekmeleri
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HomeFilterTab.entries.forEach { tab ->
+                                val count = when (tab) {
+                                    HomeFilterTab.ALL -> allEntries.size
+                                    HomeFilterTab.NOTES -> savedNotes.size
+                                    HomeFilterTab.FILES -> recentPdfs.size
+                                }
+                                WordTabChip(
+                                    label = if (count > 0) "${tab.label} ($count)" else tab.label,
+                                    selected = selectedTab == tab,
+                                    onClick = { selectedTab = tab },
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, BorderSubtle),
+                    ) {
+                        if (filteredEntries.isEmpty()) {
+                            EmptyRecentState(
+                                isSearching = searchQuery.isNotBlank(),
+                                onClearSearch = { searchQuery = "" },
+                                onOpenFile = { openFile.launch(supportedMimeTypes) },
+                            )
+                        } else {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                // Tablo sütun başlıkları
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(Color(0xFFFAFBFD))
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Ad",
+                                        color = TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "Son açılış",
+                                        color = TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(1.dp)
+                                        .background(BorderSubtle),
+                                )
+
+                                filteredEntries.forEachIndexed { index, entry ->
+                                    WordRecentRow(
+                                        entry = entry,
+                                        onClick = {
+                                            when (entry) {
+                                                is RecentEntry.NoteItem -> onOpenNote(entry.note)
+                                                is RecentEntry.FileItem -> onOpenRecent(entry.pdf)
+                                            }
+                                        },
+                                    )
+                                    if (index < filteredEntries.lastIndex) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 64.dp)
+                                                .height(1.dp)
+                                                .background(Color(0xFFF0F2F5)),
+                                        )
+                                    }
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Henüz açılan dosya yok",
-                                    color = Color(0xFF203A4D),
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                )
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    "Bir belge seçtiğinde burada görünür.",
-                                    color = Color(0xFF718394),
-                                    fontSize = 13.sp,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { openFile.launch(supportedMimeTypes) },
-                                shape = RoundedCornerShape(13.dp),
-                            ) {
-                                Text("Dosya seç")
-                            }
-                        }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        recentPdfs.take(8).forEach { pdf ->
-                            RecentPdfCard(pdf = pdf) { onOpenRecent(pdf) }
                         }
                     }
                 }
-                Spacer(Modifier.height(28.dp))
+
                 Text(
-                    "Dosyalarınız seçildikleri yerde kalır.",
+                    text = "Belgeler cihazınızda saklanır; dosya erişimi yalnızca seçtiğiniz içerikler için verilir.",
                     modifier = Modifier.align(Alignment.CenterHorizontally),
-                    color = Color(0xFF8494A2),
+                    color = TextMuted,
                     fontSize = 12.sp,
                 )
             }
@@ -341,41 +412,131 @@ internal fun HomeScreen(
 }
 
 @Composable
-private fun TemplateCard(
+private fun WordSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = Color(0xFFF3F5F8),
+        border = BorderStroke(1.dp, if (query.isNotEmpty()) WordBlue.copy(alpha = 0.5f) else BorderSubtle),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SearchGlyph(tint = TextSecondary, modifier = Modifier.size(16.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "Notlarda ve son belgelerde ara...",
+                        color = TextMuted,
+                        fontSize = 13.sp,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                    ),
+                    cursorBrush = SolidColor(WordBlue),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) {
+                Text(
+                    text = "Temizle",
+                    color = WordBlue,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable { onQueryChange("") },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WordTabChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Tab, onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) WordBlueTint else Color.Transparent,
+        border = BorderStroke(1.dp, if (selected) WordBlue.copy(alpha = 0.35f) else Color.Transparent),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) WordBlue else TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun WordTemplateCard(
     template: HomeTemplate,
     onClick: () -> Unit,
 ) {
-    Card(
+    val isBlank = template.paperStyle == PaperStyle.BLANK
+    Column(
         modifier = Modifier
-            .width(156.dp)
-            .height(170.dp)
+            .width(128.dp)
+            .clip(RoundedCornerShape(10.dp))
             .clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(21.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(9.dp)) {
+        // Word tarzı A4 dikey belge önizleme sayfası
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(164.dp),
+            shape = RoundedCornerShape(10.dp),
+            color = Color.White,
+            border = BorderStroke(
+                width = if (isBlank) 1.5.dp else 1.dp,
+                color = if (isBlank) WordBlue.copy(alpha = 0.45f) else BorderSubtle,
+            ),
+            shadowElevation = 1.dp,
+        ) {
             TemplatePreview(
                 style = template.paperStyle,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(98.dp)
-                    .clip(RoundedCornerShape(14.dp)),
+                modifier = Modifier.fillMaxSize(),
             )
-            Spacer(Modifier.height(10.dp))
+        }
+
+        Column(
+            modifier = Modifier.padding(horizontal = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
             Text(
-                template.title,
-                color = Color(0xFF203A4D),
-                fontSize = 14.sp,
+                text = template.title,
+                color = TextPrimary,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
             Text(
-                template.subtitle,
-                color = Color(0xFF82909D),
+                text = template.subtitle,
+                color = TextMuted,
                 fontSize = 11.sp,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -389,18 +550,20 @@ private fun TemplatePreview(
     Canvas(modifier.background(style.backgroundColor)) {
         if (style == PaperStyle.BLANK) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(Color(0xFFE7EDF1), radius = 18.dp.toPx(), center = center)
+            drawCircle(WordBlueTint, radius = 20.dp.toPx(), center = center)
             drawLine(
-                color = Color(0xFF6D8799),
-                start = Offset(center.x - 7.dp.toPx(), center.y),
-                end = Offset(center.x + 7.dp.toPx(), center.y),
-                strokeWidth = 2.dp.toPx(),
+                color = WordBlue,
+                start = Offset(center.x - 8.dp.toPx(), center.y),
+                end = Offset(center.x + 8.dp.toPx(), center.y),
+                strokeWidth = 2.2.dp.toPx(),
+                cap = StrokeCap.Round,
             )
             drawLine(
-                color = Color(0xFF6D8799),
-                start = Offset(center.x, center.y - 7.dp.toPx()),
-                end = Offset(center.x, center.y + 7.dp.toPx()),
-                strokeWidth = 2.dp.toPx(),
+                color = WordBlue,
+                start = Offset(center.x, center.y - 8.dp.toPx()),
+                end = Offset(center.x, center.y + 8.dp.toPx()),
+                strokeWidth = 2.2.dp.toPx(),
+                cap = StrokeCap.Round,
             )
             return@Canvas
         }
@@ -440,87 +603,160 @@ private fun TemplatePreview(
             }
             else -> Unit
         }
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.55f),
-            topLeft = Offset(size.width * 0.56f, size.height * 0.64f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.23f, size.height * 0.2f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()),
+    }
+}
+
+@Composable
+private fun WordRecentRow(
+    entry: RecentEntry,
+    onClick: () -> Unit,
+) {
+    val (badgeBg, badgeFg, badgeText) = when (entry) {
+        is RecentEntry.NoteItem -> Triple(WordBlueTint, WordBlue, "NOT")
+        is RecentEntry.FileItem -> when (entry.pdf.format) {
+            DocumentFormat.PDF -> Triple(Color(0xFFFFEFEA), Color(0xFFB54731), "PDF")
+            DocumentFormat.WORD -> Triple(WordBlueTint, WordBlue, "DOCX")
+            DocumentFormat.SPREADSHEET, DocumentFormat.CSV -> Triple(Color(0xFFE6F3EA), Color(0xFF287246), entry.pdf.format.label)
+            DocumentFormat.TEXT -> Triple(Color(0xFFF0EEF8), Color(0xFF5D4D8C), "TXT")
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            modifier = Modifier.size(36.dp),
+            shape = RoundedCornerShape(8.dp),
+            color = badgeBg,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = badgeText,
+                    color = badgeFg,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                )
+            }
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.title,
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = entry.subtitle,
+                color = TextMuted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Text(
+            text = formatOpenedAt(entry.timestampMillis),
+            color = TextSecondary,
+            fontSize = 12.sp,
         )
-        drawLine(
-            color = templateAccent(style).copy(alpha = 0.8f),
-            start = Offset(size.width * 0.61f, size.height * 0.71f),
-            end = Offset(size.width * 0.74f, size.height * 0.71f),
-            strokeWidth = 2.dp.toPx(),
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-        )
-        drawCircle(
-            color = templateAccent(style),
-            radius = 4.dp.toPx(),
-            center = Offset(size.width * 0.76f, size.height * 0.29f),
-            style = Stroke(width = 1.dp.toPx()),
+
+        Text(
+            text = "›",
+            color = TextMuted,
+            fontSize = 20.sp,
         )
     }
 }
 
 @Composable
-private fun RecentPdfCard(
-    pdf: RecentPdf,
-    onClick: () -> Unit,
+private fun EmptyRecentState(
+    isSearching: Boolean,
+    onClearSearch: () -> Unit,
+    onOpenFile: () -> Unit,
 ) {
-    val badgeColor = when (pdf.format) {
-        DocumentFormat.PDF -> Color(0xFFFFEFEA)
-        DocumentFormat.WORD -> Color(0xFFE8EFFB)
-        DocumentFormat.SPREADSHEET, DocumentFormat.CSV -> Color(0xFFE6F3EA)
-        DocumentFormat.TEXT -> Color(0xFFF0EEF8)
-    }
-    val badgeTextColor = when (pdf.format) {
-        DocumentFormat.PDF -> Color(0xFFB54731)
-        DocumentFormat.WORD -> Color(0xFF315DA8)
-        DocumentFormat.SPREADSHEET, DocumentFormat.CSV -> Color(0xFF32804F)
-        DocumentFormat.TEXT -> Color(0xFF6B5A9C)
-    }
-    Card(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(19.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Text(
+            text = if (isSearching) "Eşleşen belge bulunamadı" else "Henüz açılmış belge veya not yok",
+            color = TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = if (isSearching) {
+                "Farklı bir anahtar kelime deneyin veya aramayı temizleyin."
+            } else {
+                "Yukarıdan yeni bir sayfa oluşturun ya da cihazınızdan PDF, DOCX veya tablo açın."
+            },
+            color = TextSecondary,
+            fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(4.dp))
+        OutlinedButton(
+            onClick = if (isSearching) onClearSearch else onOpenFile,
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, BorderSubtle),
         ) {
-            Surface(
-                modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(15.dp),
-                color = badgeColor,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(pdf.format.label, color = badgeTextColor, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    pdf.title,
-                    color = Color(0xFF203A4D),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    pdf.format.label + " · " + formatOpenedAt(pdf.openedAtMillis),
-                    color = Color(0xFF82909D),
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                )
-            }
-            Text("›", color = Color(0xFF82909D), fontSize = 26.sp)
+            Text(
+                text = if (isSearching) "Aramayı temizle" else "Cihazdan dosya seç",
+                color = WordBlue,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
+    }
+}
+
+@Composable
+private fun SearchGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val r = size.minDimension * 0.34f
+        val center = Offset(size.width * 0.44f, size.height * 0.44f)
+        drawCircle(
+            color = tint,
+            radius = r,
+            center = center,
+            style = Stroke(width = 1.6.dp.toPx()),
+        )
+        drawLine(
+            color = tint,
+            start = Offset(center.x + r * 0.72f, center.y + r * 0.72f),
+            end = Offset(size.width * 0.88f, size.height * 0.88f),
+            strokeWidth = 1.6.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun FolderGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w * 0.1f, h * 0.28f)
+            lineTo(w * 0.42f, h * 0.28f)
+            lineTo(w * 0.52f, h * 0.38f)
+            lineTo(w * 0.9f, h * 0.38f)
+            lineTo(w * 0.9f, h * 0.82f)
+            lineTo(w * 0.1f, h * 0.82f)
+            close()
+        }
+        drawPath(path, color = tint, style = Stroke(width = 1.6.dp.toPx()))
     }
 }
 
@@ -534,14 +770,6 @@ private val supportedMimeTypes = arrayOf(
     "text/plain",
     "text/csv",
 )
-
-private fun templateAccent(style: PaperStyle): Color = when (style) {
-    PaperStyle.DOT -> Color(0xFF4B7A62)
-    PaperStyle.GRID -> Color(0xFF735DC8)
-    PaperStyle.LINED -> Color(0xFFE28A3B)
-    PaperStyle.DARK_GRID -> Color(0xFF94A3B8)
-    PaperStyle.BLANK -> Color(0xFF1677A8)
-}
 
 private fun Context.displayName(uri: Uri): String {
     val queriedName = runCatching {

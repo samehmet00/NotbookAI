@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,6 +106,19 @@ internal fun NotebookSideDock(
     onOpenAi: () -> Unit,
     onInteraction: () -> Unit,
     modifier: Modifier = Modifier,
+    textFontSize: Float = 18f,
+    textBold: Boolean = false,
+    textItalic: Boolean = false,
+    textHasBackground: Boolean = false,
+    textMaxWidth: Float = 420f,
+    isWordNoteOpen: Boolean = false,
+    hasWordNoteContent: Boolean = false,
+    onTextFontSizeChange: (Float) -> Unit = {},
+    onToggleTextBold: () -> Unit = {},
+    onToggleTextItalic: () -> Unit = {},
+    onToggleTextBackground: () -> Unit = {},
+    onTextMaxWidthChange: (Float) -> Unit = {},
+    onToggleWordNote: () -> Unit = {},
 ) {
     val isDarkChrome = paperStyle.isDark
     val dockSurfaceColor = if (isDarkChrome) {
@@ -254,7 +268,23 @@ internal fun NotebookSideDock(
                             )
                         }
 
-                        // 3. Eraser
+                        // 3. Text tool (Tuval & PDF üzerine metin)
+                        RailIconButton(
+                            glyph = NotebookGlyph.TEXT,
+                            description = "Metin ekle",
+                            isSelected = selectedTool == DrawingTool.TEXT || activeFlyout == FlyoutPanel.TEXT,
+                            activeBg = activePillBg,
+                            activeTint = activeIconTint,
+                            inactiveTint = iconPrimary,
+                            onClick = {
+                                if (selectedTool != DrawingTool.TEXT) {
+                                    onSelectTool(DrawingTool.TEXT)
+                                }
+                                onToggleFlyout(FlyoutPanel.TEXT)
+                            },
+                        )
+
+                        // 4. Eraser
                         RailIconButton(
                             glyph = NotebookGlyph.ERASER,
                             description = "Silgi seçenekleri",
@@ -270,7 +300,7 @@ internal fun NotebookSideDock(
                             },
                         )
 
-                        // 4. Shapes
+                        // 5. Shapes
                         RailIconButton(
                             glyph = lastShapeTool.toGlyph(),
                             description = "Şekil araçları",
@@ -286,7 +316,7 @@ internal fun NotebookSideDock(
                             },
                         )
 
-                        // 5. Pan / Zoom
+                        // 6. Pan / Zoom
                         RailIconButton(
                             glyph = NotebookGlyph.PAN,
                             description = "Gezin ve yakınlaştır",
@@ -305,7 +335,7 @@ internal fun NotebookSideDock(
 
                         RailDivider(dockBorderColor)
 
-                        // 6. Undo / Redo
+                        // 7. Undo / Redo
                         RailIconButton(
                             glyph = NotebookGlyph.UNDO,
                             description = "Geri al",
@@ -335,7 +365,22 @@ internal fun NotebookSideDock(
 
                         RailDivider(dockBorderColor)
 
-                        // 7. Layers
+                        // 8. Word-style side note editor
+                        RailIconButton(
+                            glyph = NotebookGlyph.NOTE_PANEL,
+                            description = "Word not defteri",
+                            isSelected = isWordNoteOpen,
+                            activeBg = activePillBg,
+                            activeTint = activeIconTint,
+                            inactiveTint = iconPrimary,
+                            badgeDotColor = if (hasWordNoteContent && !isWordNoteOpen) accentColor else null,
+                            onClick = {
+                                onToggleWordNote()
+                                onInteraction()
+                            },
+                        )
+
+                        // 9. Layers
                         RailIconButton(
                             glyph = NotebookGlyph.LAYERS,
                             description = "Katmanlar",
@@ -346,7 +391,7 @@ internal fun NotebookSideDock(
                             onClick = { onToggleFlyout(FlyoutPanel.LAYERS) },
                         )
 
-                        // 8. Paper template
+                        // 10. Paper template
                         RailIconButton(
                             glyph = NotebookGlyph.PAPER,
                             description = "Kağıt şablonu",
@@ -357,7 +402,7 @@ internal fun NotebookSideDock(
                             onClick = { onToggleFlyout(FlyoutPanel.PAPER) },
                         )
 
-                        // 9. AI Connections
+                        // 11. AI Connections
                         RailIconButton(
                             glyph = NotebookGlyph.AI,
                             description = "AI bağlantıları",
@@ -370,7 +415,7 @@ internal fun NotebookSideDock(
 
                         RailDivider(dockBorderColor)
 
-                        // 10. Pin / auto-hide toggle
+                        // 12. Pin / auto-hide toggle
                         RailIconButton(
                             glyph = NotebookGlyph.PIN,
                             description = if (isPinned) "Otomatik gizlemeyi aç" else "Çubuğu sabitle",
@@ -457,6 +502,39 @@ internal fun NotebookSideDock(
                                         },
                                         onStartEyedropper = {
                                             onStartEyedropper()
+                                            onInteraction()
+                                        },
+                                    )
+
+                                    FlyoutPanel.TEXT -> TextFlyoutContent(
+                                        fontSize = textFontSize,
+                                        isBold = textBold,
+                                        isItalic = textItalic,
+                                        hasBackground = textHasBackground,
+                                        maxWidth = textMaxWidth,
+                                        primaryText = iconPrimary,
+                                        mutedText = iconMuted,
+                                        accentColor = activeIconTint,
+                                        activeBg = activePillBg,
+                                        borderColor = dockBorderColor,
+                                        onFontSizeChange = {
+                                            onTextFontSizeChange(it)
+                                            onInteraction()
+                                        },
+                                        onToggleBold = {
+                                            onToggleTextBold()
+                                            onInteraction()
+                                        },
+                                        onToggleItalic = {
+                                            onToggleTextItalic()
+                                            onInteraction()
+                                        },
+                                        onToggleBackground = {
+                                            onToggleTextBackground()
+                                            onInteraction()
+                                        },
+                                        onMaxWidthChange = {
+                                            onTextMaxWidthChange(it)
                                             onInteraction()
                                         },
                                     )
@@ -551,6 +629,185 @@ internal fun NotebookSideDock(
 }
 
 @Composable
+private fun TextFlyoutContent(
+    fontSize: Float,
+    isBold: Boolean,
+    isItalic: Boolean,
+    hasBackground: Boolean,
+    maxWidth: Float,
+    primaryText: Color,
+    mutedText: Color,
+    accentColor: Color,
+    activeBg: Color,
+    borderColor: Color,
+    onFontSizeChange: (Float) -> Unit,
+    onToggleBold: () -> Unit,
+    onToggleItalic: () -> Unit,
+    onToggleBackground: () -> Unit,
+    onMaxWidthChange: (Float) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Metin Aracı",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = primaryText,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isBold) activeBg else Color.Transparent)
+                    .border(1.dp, if (isBold) accentColor else borderColor, RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button) { onToggleBold() }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "B  Kalın",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isBold) accentColor else primaryText,
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isItalic) activeBg else Color.Transparent)
+                    .border(1.dp, if (isItalic) accentColor else borderColor, RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button) { onToggleItalic() }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "I  İtalik",
+                    fontSize = 12.sp,
+                    fontStyle = FontStyle.Italic,
+                    color = if (isItalic) accentColor else primaryText,
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Yazı boyutu", style = MaterialTheme.typography.labelMedium, color = mutedText)
+                Text(
+                    "${fontSize.toInt()} pt",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primaryText,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(14f, 18f, 24f, 32f).forEach { preset ->
+                    val active = kotlin.math.abs(fontSize - preset) < 1f
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (active) activeBg else Color.Transparent)
+                            .border(1.dp, if (active) accentColor else borderColor, RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { onFontSizeChange(preset) }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            preset.toInt().toString(),
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) accentColor else primaryText,
+                        )
+                    }
+                }
+            }
+
+            Slider(
+                value = fontSize,
+                onValueChange = onFontSizeChange,
+                valueRange = 12f..48f,
+                colors = SliderDefaults.colors(
+                    thumbColor = accentColor,
+                    activeTrackColor = accentColor,
+                ),
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Kutu genişliği", style = MaterialTheme.typography.labelMedium, color = mutedText)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf("Dar" to 280f, "Orta" to 420f, "Geniş" to 620f).forEach { (label, w) ->
+                    val active = kotlin.math.abs(maxWidth - w) < 20f
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (active) activeBg else Color.Transparent)
+                            .border(1.dp, if (active) accentColor else borderColor, RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { onMaxWidthChange(w) }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) accentColor else primaryText,
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { onToggleBackground() }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Arka Plan Kutusu", style = MaterialTheme.typography.labelLarge, color = primaryText)
+                Text("PDF üzerinde metni öne çıkarır", fontSize = 11.sp, color = mutedText)
+            }
+            Switch(
+                checked = hasBackground,
+                onCheckedChange = { onToggleBackground() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = accentColor,
+                ),
+            )
+        }
+
+        Text(
+            "Sayfaya dokunarak yeni metin ekle, mevcut kutuyu sürükleyerek taşı veya dokunup düzenle.",
+            fontSize = 11.sp,
+            color = mutedText,
+            lineHeight = 14.sp,
+        )
+    }
+}
+
+@Composable
 private fun BrushFlyoutContent(
     selectedTool: DrawingTool,
     brushSize: Float,
@@ -588,42 +845,42 @@ private fun BrushFlyoutContent(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     tools.forEach { tool ->
-                val isSelected = tool == selectedTool
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) activeBg else Color.Transparent)
-                        .border(
-                            width = 1.dp,
-                            color = if (isSelected) accentColor.copy(alpha = 0.5f) else borderColor,
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .clickable(role = Role.Button) { onSelectBrush(tool) }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    NotebookIcon(
-                        glyph = tool.toGlyph(),
-                        tint = if (isSelected) accentColor else primaryText,
-                        size = 18.dp,
-                    )
-                    Text(
-                        text = when (tool) {
-                            DrawingTool.PEN -> "Dolma"
-                            DrawingTool.FINELINER -> "Teknik"
-                            DrawingTool.PENCIL -> "Kurşun"
-                            DrawingTool.MARKER -> "Keçeli"
-                            DrawingTool.HIGHLIGHTER -> "Vurgu"
-                            else -> tool.label
-                        },
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) accentColor else mutedText,
-                        maxLines = 1,
-                    )
-                }
+                        val isSelected = tool == selectedTool
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSelected) activeBg else Color.Transparent)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) accentColor.copy(alpha = 0.5f) else borderColor,
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .clickable(role = Role.Button) { onSelectBrush(tool) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            NotebookIcon(
+                                glyph = tool.toGlyph(),
+                                tint = if (isSelected) accentColor else primaryText,
+                                size = 18.dp,
+                            )
+                            Text(
+                                text = when (tool) {
+                                    DrawingTool.PEN -> "Dolma"
+                                    DrawingTool.FINELINER -> "Teknik"
+                                    DrawingTool.PENCIL -> "Kurşun"
+                                    DrawingTool.MARKER -> "Keçeli"
+                                    DrawingTool.HIGHLIGHTER -> "Vurgu"
+                                    else -> tool.label
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) accentColor else mutedText,
+                                maxLines = 1,
+                            )
+                        }
                     }
                     repeat(3 - tools.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -1060,29 +1317,29 @@ private fun ShapeFlyoutContent(
                 DrawingTool.TRAPEZOID,
                 DrawingTool.STAR,
             ).forEach { tool ->
-            val isSelected = tool == selectedTool
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) activeBg else Color.Transparent)
-                    .clickable(role = Role.Button) { onSelectShape(tool) }
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                NotebookIcon(
-                    glyph = tool.toGlyph(),
-                    tint = if (isSelected) accentColor else primaryText,
-                    size = 18.dp,
-                )
-                Text(
-                    tool.label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) accentColor else primaryText,
-                )
-            }
+                val isSelected = tool == selectedTool
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) activeBg else Color.Transparent)
+                        .clickable(role = Role.Button) { onSelectShape(tool) }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    NotebookIcon(
+                        glyph = tool.toGlyph(),
+                        tint = if (isSelected) accentColor else primaryText,
+                        size = 18.dp,
+                    )
+                    Text(
+                        tool.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) accentColor else primaryText,
+                    )
+                }
             }
         }
     }

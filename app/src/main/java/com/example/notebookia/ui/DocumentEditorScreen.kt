@@ -89,7 +89,14 @@ internal fun DocumentEditorScreen(
     val draft = remember(sessionId, context) {
         val owner = context.findViewModelStoreOwner()
             ?: error("Belge düzenleyici bir Activity içinde çalışmalı.")
-        ViewModelProvider(owner).get("document-$sessionId", DocumentDraftViewModel::class.java).apply {
+        val factory = object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(DocumentDraftViewModel::class.java))
+                @Suppress("UNCHECKED_CAST")
+                return DocumentDraftViewModel() as T
+            }
+        }
+        ViewModelProvider(owner, factory).get("document-$sessionId", DocumentDraftViewModel::class.java).apply {
             initialize(initialFormat, initialTitle)
         }
     }
@@ -98,6 +105,7 @@ internal fun DocumentEditorScreen(
         mutableStateOf(documentUri != null && draft.loadedUri != documentUri.toString())
     }
     var errorMessage by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
+    var showOfficeFormatWarning by rememberSaveable(sessionId) { mutableStateOf(false) }
     var showExitDialog by rememberSaveable(sessionId) { mutableStateOf(false) }
     var exitAfterSaving by rememberSaveable(sessionId) { mutableStateOf(false) }
     var showExportMenu by rememberSaveable(sessionId) { mutableStateOf(false) }
@@ -117,6 +125,8 @@ internal fun DocumentEditorScreen(
                 runCatching { DocumentIO.read(context, documentUri, draft.title) }
                     .onSuccess { loaded ->
                         draft.load(loaded, documentUri.toString())
+                        showOfficeFormatWarning = loaded.format == DocumentFormat.WORD ||
+                            loaded.format == DocumentFormat.SPREADSHEET
                     }
                     .onFailure { errorMessage = it.message ?: "Belge açılamadı." }
             }
@@ -130,6 +140,11 @@ internal fun DocumentEditorScreen(
         val uri = result.data?.data
         if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) {
             scope.launch {
+                    if (documentUri != null && uri.toString() == documentUri.toString()) {
+                        errorMessage = "Kaynak dosya korunuyor. Farklı adla yeni bir dosya seçin."
+                        exitAfterSaving = false
+                        return@launch
+                    }
                     draft.isSaving = true
                     errorMessage = null
                     val text = draft.formContent().takeIf { formMode } ?: draft.content
@@ -163,7 +178,7 @@ internal fun DocumentEditorScreen(
 
     fun requestExport(targetFormat: DocumentFormat) {
         draft.pendingFormat = targetFormat
-        val fileName = draft.title.ifBlank { "Yeni belge" } + "." + targetFormat.extension
+        val fileName = draft.title.ifBlank { "Yeni belge" } + " - NotebookIA." + targetFormat.extension
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = targetFormat.mimeType
@@ -179,6 +194,25 @@ internal fun DocumentEditorScreen(
     }
 
     BackHandler(enabled = true) { leave() }
+
+    if (showOfficeFormatWarning) {
+        AlertDialog(
+            onDismissRequest = { showOfficeFormatWarning = false },
+            title = { Text("Belge biçimi hakkında") },
+            text = {
+                Text(
+                    if (draft.format == DocumentFormat.WORD) {
+                        "DOCX içeriği düzenlenebilir metne aktarılır. Sayfa düzeni, resimler ve gelişmiş biçimlendirme korunmaz."
+                    } else {
+                        "XLSX içeriği düzenlenebilir tablo metnine aktarılır. Bu sürüm ilk sayfayı açar; biçimler, diğer sayfalar ve formüller korunmaz."
+                    } + " Dışa aktarma yeni bir dosya oluşturur; kaynak dosyanız korunur."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showOfficeFormatWarning = false }) { Text("Anladım") }
+            },
+        )
+    }
 
     if (showExitDialog) {
         AlertDialog(

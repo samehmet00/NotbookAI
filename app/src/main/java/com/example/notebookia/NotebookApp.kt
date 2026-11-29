@@ -2,10 +2,12 @@ package com.example.notebookia
 
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation3.runtime.NavEntry
@@ -15,10 +17,13 @@ import androidx.navigation3.ui.NavDisplay
 import com.example.notebookia.data.document.DocumentFormat
 import com.example.notebookia.ui.DocumentEditorScreen
 import com.example.notebookia.ui.ink.HomeScreen
+import com.example.notebookia.ui.ink.InkNoteStore
+import com.example.notebookia.ui.ink.InkNoteSummary
 import com.example.notebookia.ui.ink.InkPlaygroundScreen
 import com.example.notebookia.ui.ink.PaperStyle
 import com.example.notebookia.ui.ink.RecentPdfStore
 import java.util.UUID
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -27,6 +32,7 @@ private data object HomeRoute : NavKey
 @Serializable
 private data class EditorRoute(
     val sessionId: String,
+    val title: String,
     val paperStyleName: String,
     val documentUri: String?,
 ) : NavKey
@@ -45,14 +51,14 @@ fun NotebookApp() {
     val backStack = rememberNavBackStack(HomeRoute)
     val context = LocalContext.current
     val recentStore = remember(context) { RecentPdfStore(context.applicationContext) }
+    val noteStore = remember(context) { InkNoteStore(context.applicationContext) }
+    val scope = rememberCoroutineScope()
     var recentPdfs by remember { mutableStateOf(recentStore.load()) }
+    var savedNotes by remember { mutableStateOf(emptyList<InkNoteSummary>()) }
+    LaunchedEffect(noteStore) { savedNotes = noteStore.listNotes() }
     val activeKey = backStack.lastOrNull()
     val isEditor = activeKey is EditorRoute || activeKey is DocumentRoute
-    val protectsFile = when (activeKey) {
-        is EditorRoute -> activeKey.documentUri != null
-        is DocumentRoute -> activeKey.documentUri != null
-        else -> false
-    }
+    val protectsFile = activeKey is EditorRoute || activeKey is DocumentRoute
 
     SideEffect {
         (context as? MainActivity)?.setWindowMode(
@@ -69,23 +75,14 @@ fun NotebookApp() {
                 is HomeRoute -> NavEntry(key) {
                     HomeScreen(
                         recentPdfs = recentPdfs,
+                        savedNotes = savedNotes,
                         onCreateDocument = { template ->
                             backStack.add(
                                 EditorRoute(
                                     sessionId = UUID.randomUUID().toString(),
+                                    title = template.title,
                                     paperStyleName = template.paperStyle.name,
                                     documentUri = null,
-                                ),
-                            )
-                        },
-                        onCreateEditable = { format, isForm ->
-                            backStack.add(
-                                DocumentRoute(
-                                    sessionId = UUID.randomUUID().toString(),
-                                    title = if (isForm) "Yeni form" else "Yeni " + format.label,
-                                    formatName = format.name,
-                                    documentUri = null,
-                                    isForm = isForm,
                                 ),
                             )
                         },
@@ -95,7 +92,8 @@ fun NotebookApp() {
                                 backStack.add(
                                     EditorRoute(
                                         sessionId = UUID.randomUUID().toString(),
-                                        paperStyleName = PaperStyle.BLANK.name,
+                                        title = title,
+                                        paperStyleName = PaperStyle.DOT.name,
                                         documentUri = uri.toString(),
                                     ),
                                 )
@@ -116,7 +114,8 @@ fun NotebookApp() {
                                 backStack.add(
                                     EditorRoute(
                                         sessionId = UUID.randomUUID().toString(),
-                                        paperStyleName = PaperStyle.BLANK.name,
+                                        title = recent.title,
+                                        paperStyleName = PaperStyle.DOT.name,
                                         documentUri = recent.uri,
                                     ),
                                 )
@@ -132,6 +131,16 @@ fun NotebookApp() {
                                 )
                             }
                         },
+                        onOpenNote = { note ->
+                            backStack.add(
+                                EditorRoute(
+                                    sessionId = note.id,
+                                    title = note.title,
+                                    paperStyleName = note.paperStyleName,
+                                    documentUri = null,
+                                ),
+                            )
+                        },
                     )
                 }
 
@@ -139,8 +148,12 @@ fun NotebookApp() {
                     val style = PaperStyle.entries.firstOrNull { it.name == key.paperStyleName }
                         ?: PaperStyle.DOT
                     InkPlaygroundScreen(
+                        sessionId = key.sessionId,
+                        initialTitle = key.title,
                         initialPaperStyle = style,
                         documentUri = key.documentUri?.let(Uri::parse),
+                        noteStore = noteStore,
+                        onNoteSaved = { scope.launch { savedNotes = noteStore.listNotes() } },
                         onBack = { backStack.removeLastOrNull() },
                     )
                 }

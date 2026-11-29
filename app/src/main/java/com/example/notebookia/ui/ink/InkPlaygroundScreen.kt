@@ -1,28 +1,56 @@
 package com.example.notebookia.ui.ink
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Matrix as AndroidMatrix
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
-import android.graphics.Bitmap
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,20 +70,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Matrix as ComposeMatrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke as ComposeStrokeStyle
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.withSaveLayer
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -66,6 +96,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -92,8 +123,8 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private const val SMART_SHAPE_HOLD_MS = 1_100L
 private const val RAIL_AUTO_HIDE_DELAY_MS = 2_000L
@@ -102,6 +133,10 @@ private val sharedTextureStore = TextureBitmapStore { null }
 
 @Composable
 internal fun InkPlaygroundScreen(
+    sessionId: String,
+    initialTitle: String,
+    noteStore: InkNoteStore,
+    onNoteSaved: (InkNoteSummary) -> Unit,
     initialPaperStyle: PaperStyle = PaperStyle.DOT,
     documentUri: Uri? = null,
     onBack: (() -> Unit)? = null,
@@ -110,10 +145,22 @@ internal fun InkPlaygroundScreen(
     val credentialStore = remember(context) { AiCredentialStore(context.applicationContext) }
 
     // Document & undo/redo state
-    var elements by remember { mutableStateOf(emptyList<CanvasElement>()) }
-    var pendingStrokes by remember { mutableStateOf(emptyList<CanvasElement.Ink>()) }
-    val history = remember { mutableListOf(emptyList<CanvasElement>()) }
-    var historyIndex by remember { mutableIntStateOf(0) }
+    var elements by remember(sessionId) { mutableStateOf(emptyList<CanvasElement>()) }
+    var pendingStrokes by remember(sessionId) { mutableStateOf(emptyList<CanvasElement.Ink>()) }
+    val history = remember(sessionId) { mutableListOf(emptyList<CanvasElement>()) }
+    var historyIndex by remember(sessionId) { mutableIntStateOf(0) }
+    var noteTitle by rememberSaveable(sessionId) { mutableStateOf(initialTitle) }
+    var noteText by rememberSaveable(sessionId) { mutableStateOf("") }
+    var isWordNoteOpen by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var persistedDocumentUri by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
+    var noteLoaded by remember(sessionId) { mutableStateOf(false) }
+    var loadError by remember(sessionId) { mutableStateOf<String?>(null) }
+    var editRevision by remember(sessionId) { mutableIntStateOf(0) }
+    var savedRevision by remember(sessionId) { mutableIntStateOf(0) }
+    var isSavingNote by remember(sessionId) { mutableStateOf(false) }
+    var showExitConfirmation by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var showTitleEditor by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var titleDraft by rememberSaveable(sessionId) { mutableStateOf(initialTitle) }
 
     // Tool & style state
     var selectedTool by rememberSaveable { mutableStateOf(DrawingTool.PEN) }
@@ -124,14 +171,28 @@ internal fun InkPlaygroundScreen(
     var eraserRadius by rememberSaveable { mutableFloatStateOf(32f) }
     var eraserMode by rememberSaveable { mutableStateOf(EraserMode.OBJECT) }
     var smartShapeEnabled by rememberSaveable { mutableStateOf(true) }
-    var paperStyle by rememberSaveable(initialPaperStyle) {
+    var paperStyle by rememberSaveable(sessionId, initialPaperStyle) {
         mutableStateOf(initialPaperStyle)
     }
-    var pdfPageBitmap by remember(documentUri) { mutableStateOf<Bitmap?>(null) }
+
+    // Text tool state
+    var textFontSize by rememberSaveable { mutableFloatStateOf(18f) }
+    var textBold by rememberSaveable { mutableStateOf(false) }
+    var textItalic by rememberSaveable { mutableStateOf(false) }
+    var textHasBackground by rememberSaveable { mutableStateOf(false) }
+    var textMaxWidth by rememberSaveable { mutableFloatStateOf(420f) }
+    var editingTextElement by remember { mutableStateOf<CanvasElement.Text?>(null) }
+    var pendingNewTextPos by remember { mutableStateOf<Offset?>(null) }
+    var canvasTextDraft by remember { mutableStateOf("") }
+
+    // Multi-page PDF state
+    var pdfPageBitmap by remember(sessionId) { mutableStateOf<Bitmap?>(null) }
+    var currentPageIndex by rememberSaveable(sessionId) { mutableIntStateOf(0) }
+    var pdfPageCount by rememberSaveable(sessionId) { mutableIntStateOf(1) }
 
     // Layers
-    val layers = remember { mutableStateListOf(*defaultLayers.toTypedArray()) }
-    var activeLayerId by rememberSaveable { mutableIntStateOf(1) }
+    val layers = remember(sessionId) { mutableStateListOf(*defaultLayers.toTypedArray()) }
+    var activeLayerId by rememberSaveable(sessionId) { mutableIntStateOf(1) }
 
     // Dock & flyout state
     var isRailVisible by remember { mutableStateOf(true) }
@@ -160,12 +221,96 @@ internal fun InkPlaygroundScreen(
     val latestElements by rememberUpdatedState(elements)
     val latestActiveLayerId by rememberUpdatedState(activeLayerId)
     val latestSmartShape by rememberUpdatedState(smartShapeEnabled)
+    val latestCurrentPageIndex by rememberUpdatedState(currentPageIndex)
 
     val renderer = remember { CanvasStrokeRenderer.create(sharedTextureStore) }
     val multiplyPaint = remember { Paint().apply { blendMode = BlendMode.Multiply } }
     val normalPaint = remember { Paint().apply { blendMode = BlendMode.SrcOver } }
 
-    // Check configured AI keys on launch and when returning from AI screen
+    val effectiveDocumentUri = remember(documentUri, persistedDocumentUri) {
+        documentUri ?: persistedDocumentUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
+    }
+
+    fun markEdited() {
+        editRevision++
+    }
+
+    suspend fun persistNote(revision: Int): Boolean {
+        if (isSavingNote) return false
+        isSavingNote = true
+        return try {
+            val summary = noteStore.save(
+                InkNoteSnapshot(
+                    id = sessionId,
+                    title = noteTitle,
+                    paperStyle = paperStyle,
+                    elements = elements.toList(),
+                    layers = layers.toList(),
+                    activeLayerId = activeLayerId,
+                    noteText = noteText,
+                    documentUri = effectiveDocumentUri?.toString(),
+                ),
+            )
+            savedRevision = revision
+            if (editRevision == revision) noteTitle = summary.title
+            onNoteSaved(summary)
+            statusNotice = "Kaydedildi"
+            true
+        } catch (error: Exception) {
+            statusNotice = error.message?.take(100) ?: "Not kaydedilemedi"
+            false
+        } finally {
+            isSavingNote = false
+        }
+    }
+
+    fun requestLeave() {
+        if (editRevision != savedRevision) showExitConfirmation = true else onBack?.invoke()
+    }
+
+    // Load saved note once per session
+    LaunchedEffect(sessionId, noteStore) {
+        noteLoaded = false
+        loadError = null
+        runCatching { noteStore.load(sessionId) }
+            .onSuccess { saved ->
+                if (saved != null) {
+                    noteTitle = saved.title
+                    paperStyle = saved.paperStyle
+                    elements = saved.elements
+                    layers.clear()
+                    layers.addAll(saved.layers)
+                    activeLayerId = saved.activeLayerId
+                    noteText = saved.noteText
+                    persistedDocumentUri = saved.documentUri
+                } else {
+                    noteTitle = initialTitle
+                    paperStyle = initialPaperStyle
+                    noteText = ""
+                    persistedDocumentUri = documentUri?.toString()
+                }
+                pendingStrokes = emptyList()
+                history.clear()
+                history.add(elements.toList())
+                historyIndex = 0
+                editRevision = 0
+                savedRevision = 0
+                noteLoaded = true
+            }
+            .onFailure { error ->
+                loadError = error.message ?: "Not açılamadı."
+                statusNotice = loadError
+            }
+    }
+
+    BackHandler(enabled = onBack != null && !showAiConnections) {
+        if (isWordNoteOpen) {
+            isWordNoteOpen = false
+        } else {
+            requestLeave()
+        }
+    }
+
     LaunchedEffect(showAiConnections) {
         if (!showAiConnections) {
             hasConfiguredAi = runCatching {
@@ -174,14 +319,26 @@ internal fun InkPlaygroundScreen(
         }
     }
 
-    LaunchedEffect(documentUri) {
-        pdfPageBitmap = null
-        if (documentUri != null) {
+    LaunchedEffect(effectiveDocumentUri, currentPageIndex) {
+        val uri = effectiveDocumentUri
+        if (uri == null) {
+            pdfPageBitmap = null
+            pdfPageCount = 1
+        } else {
             val renderedPage = runCatching {
-                renderFirstPdfPage(context.applicationContext, documentUri)
+                renderPdfPage(context.applicationContext, uri, currentPageIndex)
             }
-            pdfPageBitmap = renderedPage.getOrNull()
-            if (renderedPage.isFailure) statusNotice = "PDF açılamadı"
+            renderedPage.onSuccess { (bitmap, count) ->
+                pdfPageCount = count.coerceAtLeast(1)
+                if (currentPageIndex >= pdfPageCount) {
+                    currentPageIndex = pdfPageCount - 1
+                } else {
+                    pdfPageBitmap = bitmap
+                }
+            }.onFailure {
+                pdfPageBitmap = null
+                statusNotice = "PDF sayfası açılamadı"
+            }
         }
     }
 
@@ -274,6 +431,7 @@ internal fun InkPlaygroundScreen(
         if (history.size > MAX_HISTORY_SIZE) history.removeAt(0)
         historyIndex = history.lastIndex
         elements = snapshot
+        markEdited()
     }
 
     if (showAiConnections) {
@@ -286,12 +444,16 @@ internal fun InkPlaygroundScreen(
             onDismissRequest = { showClearConfirmation = false },
             title = { Text("Katmanı temizle?") },
             text = {
-                Text("\"${activeLayer?.name ?: "Aktif katman"}\" içindeki tüm çizimler silinecek.")
+                Text("\"${activeLayer?.name ?: "Aktif katman"}\" içindeki bu sayfanın çizimleri silinecek.")
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        commitElements(elements.filter { it.layerId != activeLayerId })
+                        commitElements(
+                            elements.filterNot {
+                                it.layerId == activeLayerId && it.pageIndex == currentPageIndex
+                            },
+                        )
                         showClearConfirmation = false
                     },
                 ) { Text("Temizle", color = Color(0xFFD92D20)) }
@@ -308,16 +470,17 @@ internal fun InkPlaygroundScreen(
             .fillMaxSize()
             .background(paperStyle.backgroundColor),
     ) {
-        // 1. Paper template + dry strokes + shapes
+        // 1. Paper template + dry strokes + shapes + text boxes
         val visibleLayerIds = remember(layers.toList()) {
             layers.filter { it.isVisible }.map { it.id }.toSet()
         }
-        val elementsToDraw = remember(elements, pendingStrokes) {
+        val elementsToDraw = remember(elements, pendingStrokes, currentPageIndex) {
+            val pageElements = elements.filter { it.pageIndex == currentPageIndex }
             if (pendingStrokes.isEmpty()) {
-                elements
+                pageElements
             } else {
-                val ids = elements.mapTo(HashSet(elements.size)) { it.id }
-                elements + pendingStrokes.filterNot { it.id in ids }
+                val ids = pageElements.mapTo(HashSet(pageElements.size)) { it.id }
+                pageElements + pendingStrokes.filterNot { it.id in ids || it.pageIndex != currentPageIndex }
             }
         }
 
@@ -387,6 +550,20 @@ internal fun InkPlaygroundScreen(
                             }
                         }
                     }
+
+                    is CanvasElement.Text -> {
+                        withTransform({
+                            translate(left = canvasOffsetX, top = canvasOffsetY)
+                            scale(scaleX = canvasScale, scaleY = canvasScale, pivot = Offset.Zero)
+                        }) {
+                            drawTextElement(
+                                nativeCanvas = nativeCanvas,
+                                element = element,
+                                isDarkCanvas = paperStyle.isDark,
+                                showEditOutline = selectedTool == DrawingTool.TEXT,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -408,6 +585,7 @@ internal fun InkPlaygroundScreen(
             textureBitmapStore = sharedTextureStore,
             onStrokesFinished = { completedStrokes ->
                 val targetLayerId = latestActiveLayerId
+                val targetPage = latestCurrentPageIndex
                 val shouldCorrect = latestSmartShape && smartShapeDwellArmed
                 smartShapeDwellArmed = false
                 val newElements = completedStrokes.map { stroke ->
@@ -415,6 +593,7 @@ internal fun InkPlaygroundScreen(
                         id = UUID.randomUUID().toString(),
                         layerId = targetLayerId,
                         stroke = stroke,
+                        pageIndex = targetPage,
                     )
                     if (shouldCorrect) recognizeInkShape(inkElement) ?: inkElement else inkElement
                 }
@@ -426,7 +605,7 @@ internal fun InkPlaygroundScreen(
             },
         )
 
-        // 3. Non-ink gesture overlay (Pan/Zoom, Eraser, Shapes) OR pass-through dismiss detector
+        // 3. Non-ink gesture overlay (Pan/Zoom, Eyedropper, Text, Eraser, Shapes) OR pass-through dismiss detector
         if (selectedTool == DrawingTool.PAN) {
             Box(
                 modifier = Modifier
@@ -450,11 +629,12 @@ internal fun InkPlaygroundScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(selectedTool, canvasScale, canvasOffsetX, canvasOffsetY, elements, layers.toList()) {
+                    .pointerInput(selectedTool, canvasScale, canvasOffsetX, canvasOffsetY, elements, layers.toList(), currentPageIndex) {
                         detectTapGestures { screenPosition ->
                             val picked = sampleColorAtWorld(
                                 worldPoint = screenToWorld(screenPosition),
                                 elements = latestElements,
+                                pageIndex = currentPageIndex,
                                 visibleLayerIds = layers.filter { it.isVisible }.map { it.id }.toSet(),
                                 background = paperStyle.backgroundColor,
                             ).copy(alpha = 1f)
@@ -465,13 +645,141 @@ internal fun InkPlaygroundScreen(
                         }
                     },
             )
+        } else if (selectedTool == DrawingTool.TEXT) {
+            var draggedTextId by remember { mutableStateOf<String?>(null) }
+            var draggedTextStartPos by remember { mutableStateOf(Offset.Zero) }
+            var dragStartWorldPos by remember { mutableStateOf(Offset.Zero) }
+            var textDragSnapshot by remember { mutableStateOf<List<CanvasElement>?>(null) }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(
+                        selectedTool,
+                        canvasScale,
+                        canvasOffsetX,
+                        canvasOffsetY,
+                        activeLayerId,
+                        canDrawOnActiveLayer,
+                        currentPageIndex,
+                        layers.toList(),
+                    ) {
+                        detectTapGestures { screenPos ->
+                            activeFlyout = FlyoutPanel.NONE
+                            if (!isPinned) isRailVisible = false
+                            val worldPos = screenToWorld(screenPos)
+                            val visibleIds = layers.filter { it.isVisible }.map { it.id }.toSet()
+                            val hitText = findTextElementAt(
+                                worldPoint = worldPos,
+                                elements = latestElements,
+                                pageIndex = currentPageIndex,
+                                visibleLayerIds = visibleIds,
+                            )
+                            if (hitText != null) {
+                                val targetLayer = layers.firstOrNull { it.id == hitText.layerId }
+                                if (targetLayer?.isLocked == true) {
+                                    statusNotice = "Metin katmanı kilitli"
+                                } else {
+                                    editingTextElement = hitText
+                                    pendingNewTextPos = null
+                                    canvasTextDraft = hitText.text
+                                    textFontSize = hitText.fontSize
+                                    textBold = hitText.isBold
+                                    textItalic = hitText.isItalic
+                                    textHasBackground = hitText.hasBackground
+                                    textMaxWidth = hitText.maxWidth
+                                    selectedColor = InkColorOption(hitText.color.toHexString(), hitText.color)
+                                }
+                            } else {
+                                if (!canDrawOnActiveLayer) {
+                                    statusNotice = if (activeLayer?.isLocked == true) {
+                                        "Aktif katman kilitli"
+                                    } else {
+                                        "Aktif katman gizli"
+                                    }
+                                    return@detectTapGestures
+                                }
+                                editingTextElement = null
+                                pendingNewTextPos = worldPos
+                                canvasTextDraft = ""
+                            }
+                        }
+                    }
+                    .pointerInput(
+                        selectedTool,
+                        canvasScale,
+                        canvasOffsetX,
+                        canvasOffsetY,
+                        currentPageIndex,
+                        layers.toList(),
+                    ) {
+                        detectDragGestures(
+                            onDragStart = { startScreen ->
+                                activeFlyout = FlyoutPanel.NONE
+                                if (!isPinned) isRailVisible = false
+                                val worldStart = screenToWorld(startScreen)
+                                val visibleIds = layers.filter { it.isVisible }.map { it.id }.toSet()
+                                val hitText = findTextElementAt(
+                                    worldPoint = worldStart,
+                                    elements = latestElements,
+                                    pageIndex = currentPageIndex,
+                                    visibleLayerIds = visibleIds,
+                                )
+                                val targetLayer = hitText?.let { t -> layers.firstOrNull { it.id == t.layerId } }
+                                if (hitText != null && targetLayer?.isLocked != true) {
+                                    draggedTextId = hitText.id
+                                    draggedTextStartPos = hitText.position
+                                    dragStartWorldPos = worldStart
+                                    textDragSnapshot = latestElements
+                                } else {
+                                    draggedTextId = null
+                                }
+                            },
+                            onDrag = { change, _ ->
+                                val id = draggedTextId ?: return@detectDragGestures
+                                val currentWorld = screenToWorld(change.position)
+                                val delta = currentWorld - dragStartWorldPos
+                                elements = elements.map { el ->
+                                    if (el is CanvasElement.Text && el.id == id) {
+                                        el.copy(position = draggedTextStartPos + delta)
+                                    } else {
+                                        el
+                                    }
+                                }
+                                change.consume()
+                            },
+                            onDragEnd = {
+                                val before = textDragSnapshot
+                                if (draggedTextId != null && before != null && elements != before) {
+                                    commitElements(elements)
+                                }
+                                draggedTextId = null
+                                textDragSnapshot = null
+                            },
+                            onDragCancel = {
+                                textDragSnapshot?.let { elements = it }
+                                draggedTextId = null
+                                textDragSnapshot = null
+                            },
+                        )
+                    },
+            )
         } else if (!selectedTool.isInk) {
             var eraserStart: List<CanvasElement>? = null
             var eraserWorking = emptyList<CanvasElement>()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(selectedTool, selectedColor, brushSize, eraserRadius, eraserMode, activeLayerId, canDrawOnActiveLayer) {
+                    .pointerInput(
+                        selectedTool,
+                        selectedColor,
+                        brushSize,
+                        eraserRadius,
+                        eraserMode,
+                        activeLayerId,
+                        canDrawOnActiveLayer,
+                        currentPageIndex,
+                    ) {
                         detectDragGestures(
                             onDragStart = { startScreen ->
                                 activeFlyout = FlyoutPanel.NONE
@@ -495,6 +803,7 @@ internal fun InkPlaygroundScreen(
                                     eraserWorking = eraseAlongSegment(
                                         current = eraserWorking,
                                         targetLayerId = activeLayerId,
+                                        targetPageIndex = currentPageIndex,
                                         mode = eraserMode,
                                         worldStart = worldStart,
                                         worldEnd = worldStart,
@@ -509,6 +818,7 @@ internal fun InkPlaygroundScreen(
                                         color = selectedColor.color,
                                         width = (brushSize / canvasScale).coerceAtLeast(0.5f),
                                         layerId = activeLayerId,
+                                        pageIndex = currentPageIndex,
                                     )
                                 }
                             },
@@ -520,6 +830,7 @@ internal fun InkPlaygroundScreen(
                                     eraserWorking = eraseAlongSegment(
                                         current = eraserWorking,
                                         targetLayerId = activeLayerId,
+                                        targetPageIndex = currentPageIndex,
                                         mode = eraserMode,
                                         worldStart = prevWorld,
                                         worldEnd = worldPos,
@@ -534,6 +845,7 @@ internal fun InkPlaygroundScreen(
                                         color = selectedColor.color,
                                         width = (brushSize / canvasScale).coerceAtLeast(0.5f),
                                         layerId = activeLayerId,
+                                        pageIndex = currentPageIndex,
                                     )
                                 }
                                 previousEraserWorld = worldPos
@@ -627,8 +939,11 @@ internal fun InkPlaygroundScreen(
         }
 
         // 4. Floating auto-hiding left tool dock + flyouts
-        val countsByLayer = remember(elements) {
-            elements.groupingBy { it.layerId }.eachCount()
+        val countsByLayer = remember(elements, currentPageIndex) {
+            elements
+                .filter { it.pageIndex == currentPageIndex }
+                .groupingBy { it.layerId }
+                .eachCount()
         }
         NotebookSideDock(
             isRailVisible = isRailVisible,
@@ -650,6 +965,38 @@ internal fun InkPlaygroundScreen(
             elementCountsByLayer = countsByLayer,
             paperStyle = paperStyle,
             hasConfiguredAi = hasConfiguredAi,
+            textFontSize = textFontSize,
+            textBold = textBold,
+            textItalic = textItalic,
+            textHasBackground = textHasBackground,
+            textMaxWidth = textMaxWidth,
+            isWordNoteOpen = isWordNoteOpen,
+            hasWordNoteContent = noteText.isNotBlank(),
+            onTextFontSizeChange = {
+                textFontSize = it
+                railInteractionTick++
+            },
+            onToggleTextBold = {
+                textBold = !textBold
+                railInteractionTick++
+            },
+            onToggleTextItalic = {
+                textItalic = !textItalic
+                railInteractionTick++
+            },
+            onToggleTextBackground = {
+                textHasBackground = !textHasBackground
+                railInteractionTick++
+            },
+            onTextMaxWidthChange = {
+                textMaxWidth = it
+                railInteractionTick++
+            },
+            onToggleWordNote = {
+                isWordNoteOpen = !isWordNoteOpen
+                activeFlyout = FlyoutPanel.NONE
+                railInteractionTick++
+            },
             onExpandRail = {
                 isRailVisible = true
                 railInteractionTick++
@@ -664,6 +1011,9 @@ internal fun InkPlaygroundScreen(
                 if (tool.isShape) {
                     lastShapeTool = tool
                     activeFlyout = FlyoutPanel.NONE
+                }
+                if (tool == DrawingTool.TEXT) {
+                    statusNotice = "Metin modu · Ekleme için sayfaya dokun"
                 }
                 if (tool == DrawingTool.PAN) {
                     activeFlyout = FlyoutPanel.NONE
@@ -711,12 +1061,14 @@ internal fun InkPlaygroundScreen(
                 if (historyIndex > 0) {
                     historyIndex--
                     elements = history[historyIndex]
+                    markEdited()
                 }
             },
             onRedo = {
                 if (historyIndex < history.lastIndex) {
                     historyIndex++
                     elements = history[historyIndex]
+                    markEdited()
                 }
             },
             onClearActiveLayer = {
@@ -739,12 +1091,14 @@ internal fun InkPlaygroundScreen(
             },
             onSelectLayer = { layerId ->
                 activeLayerId = layerId
+                markEdited()
                 railInteractionTick++
             },
             onToggleLayerVisibility = { layerId ->
                 val idx = layers.indexOfFirst { it.id == layerId }
                 if (idx >= 0) {
                     layers[idx] = layers[idx].copy(isVisible = !layers[idx].isVisible)
+                    markEdited()
                 }
                 railInteractionTick++
             },
@@ -752,11 +1106,13 @@ internal fun InkPlaygroundScreen(
                 val idx = layers.indexOfFirst { it.id == layerId }
                 if (idx >= 0) {
                     layers[idx] = layers[idx].copy(isLocked = !layers[idx].isLocked)
+                    markEdited()
                 }
                 railInteractionTick++
             },
             onSelectPaperStyle = { style ->
                 paperStyle = style
+                markEdited()
                 activeFlyout = FlyoutPanel.NONE
                 railInteractionTick++
             },
@@ -769,6 +1125,29 @@ internal fun InkPlaygroundScreen(
             },
         )
 
+        // 5. Word-style side note panel
+        AnimatedVisibility(
+            visible = isWordNoteOpen,
+            enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .statusBarsPadding()
+                .imePadding()
+                .padding(top = 68.dp, bottom = 16.dp, end = 14.dp),
+        ) {
+            WordSideNotePanel(
+                title = noteTitle,
+                text = noteText,
+                onTextChange = {
+                    noteText = it
+                    markEdited()
+                },
+                onClose = { isWordNoteOpen = false },
+            )
+        }
+
+        // 6. Top-right document pill
         if (onBack != null) {
             Surface(
                 modifier = Modifier
@@ -776,16 +1155,258 @@ internal fun InkPlaygroundScreen(
                     .statusBarsPadding()
                     .padding(14.dp),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White.copy(alpha = 0.92f),
+                color = Color.White.copy(alpha = 0.94f),
                 shadowElevation = 5.dp,
             ) {
-                TextButton(onClick = onBack) {
-                    Text("‹  Ana sayfa", color = Color(0xFF243B53), fontSize = 13.sp)
+                Row(
+                    modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = { titleDraft = noteTitle; showTitleEditor = true }) {
+                        Text(noteTitle, color = Color(0xFF243B53), fontSize = 13.sp, maxLines = 1)
+                    }
+                    TextButton(
+                        onClick = { coroutineScope.launch { persistNote(editRevision) } },
+                        enabled = noteLoaded && !isSavingNote,
+                    ) {
+                        Text(
+                            if (isSavingNote) "Kaydediliyor" else "Kaydet",
+                            color = Color(0xFF185ABD),
+                            fontSize = 13.sp,
+                        )
+                    }
+                    TextButton(onClick = { requestLeave() }) {
+                        Text("‹", color = Color(0xFF243B53), fontSize = 20.sp)
+                    }
                 }
             }
         }
 
-        // 5. Minimal transient toast pill (only appears briefly on actions)
+        // 7. Multi-page PDF navigation bar
+        if (pdfPageCount > 1) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (statusNotice != null) 64.dp else 18.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White.copy(alpha = 0.95f),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                shadowElevation = 6.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TextButton(
+                        onClick = { if (currentPageIndex > 0) currentPageIndex-- },
+                        enabled = currentPageIndex > 0,
+                    ) {
+                        Text("‹ Önceki", fontSize = 12.sp)
+                    }
+                    Text(
+                        text = "Sayfa ${currentPageIndex + 1} / $pdfPageCount",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF1E293B),
+                    )
+                    TextButton(
+                        onClick = { if (currentPageIndex < pdfPageCount - 1) currentPageIndex++ },
+                        enabled = currentPageIndex < pdfPageCount - 1,
+                    ) {
+                        Text("Sonraki ›", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        // 8. Canvas text creation / editing dialog
+        if (pendingNewTextPos != null || editingTextElement != null) {
+            val editing = editingTextElement
+            AlertDialog(
+                onDismissRequest = {
+                    pendingNewTextPos = null
+                    editingTextElement = null
+                },
+                title = { Text(if (editing != null) "Metni düzenle" else "Sayfaya metin ekle") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = canvasTextDraft,
+                            onValueChange = { canvasTextDraft = it.take(10_000) },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 3,
+                            maxLines = 8,
+                            label = { Text("Metin içeriği") },
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = textBold,
+                                onClick = { textBold = !textBold },
+                                label = { Text("Kalın", fontWeight = FontWeight.Bold) },
+                            )
+                            FilterChip(
+                                selected = textItalic,
+                                onClick = { textItalic = !textItalic },
+                                label = { Text("İtalik") },
+                            )
+                            FilterChip(
+                                selected = textHasBackground,
+                                onClick = { textHasBackground = !textHasBackground },
+                                label = { Text("Kutu") },
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val cleanText = canvasTextDraft.trim()
+                            if (editing != null) {
+                                if (cleanText.isEmpty()) {
+                                    commitElements(elements.filterNot { it.id == editing.id })
+                                } else {
+                                    commitElements(
+                                        elements.map { el ->
+                                            if (el is CanvasElement.Text && el.id == editing.id) {
+                                                el.copy(
+                                                    text = cleanText,
+                                                    color = selectedColor.color,
+                                                    fontSize = textFontSize,
+                                                    isBold = textBold,
+                                                    isItalic = textItalic,
+                                                    hasBackground = textHasBackground,
+                                                    maxWidth = textMaxWidth,
+                                                )
+                                            } else {
+                                                el
+                                            }
+                                        },
+                                    )
+                                }
+                            } else {
+                                val pos = pendingNewTextPos
+                                if (pos != null && cleanText.isNotEmpty()) {
+                                    val newText = CanvasElement.Text(
+                                        id = UUID.randomUUID().toString(),
+                                        layerId = activeLayerId,
+                                        position = pos,
+                                        text = cleanText,
+                                        color = selectedColor.color,
+                                        fontSize = textFontSize,
+                                        isBold = textBold,
+                                        isItalic = textItalic,
+                                        hasBackground = textHasBackground,
+                                        maxWidth = textMaxWidth,
+                                        pageIndex = currentPageIndex,
+                                    )
+                                    commitElements(elements + newText)
+                                }
+                            }
+                            pendingNewTextPos = null
+                            editingTextElement = null
+                        },
+                    ) { Text("Tamam") }
+                },
+                dismissButton = {
+                    Row {
+                        if (editing != null) {
+                            TextButton(
+                                onClick = {
+                                    commitElements(elements.filterNot { it.id == editing.id })
+                                    editingTextElement = null
+                                },
+                            ) {
+                                Text("Sil", color = Color(0xFFD92D20))
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                pendingNewTextPos = null
+                                editingTextElement = null
+                            },
+                        ) { Text("Vazgeç") }
+                    }
+                },
+            )
+        }
+
+        if (showExitConfirmation) {
+            AlertDialog(
+                onDismissRequest = { showExitConfirmation = false },
+                title = { Text("Değişiklikler kaydedilmedi") },
+                text = { Text("Not çıkmadan önce kaydedilsin mi?") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        coroutineScope.launch {
+                            if (persistNote(editRevision)) {
+                                showExitConfirmation = false
+                                onBack?.invoke()
+                            }
+                        }
+                    }) { Text("Kaydet") }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { showExitConfirmation = false; onBack?.invoke() }) { Text("At") }
+                        TextButton(onClick = { showExitConfirmation = false }) { Text("Vazgeç") }
+                    }
+                },
+            )
+        }
+
+        if (showTitleEditor) {
+            AlertDialog(
+                onDismissRequest = { showTitleEditor = false },
+                title = { Text("Not adını düzenle") },
+                text = {
+                    OutlinedTextField(
+                        value = titleDraft,
+                        onValueChange = { titleDraft = it.take(120) },
+                        singleLine = true,
+                        label = { Text("Not adı") },
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val updatedTitle = titleDraft.trim().ifBlank { "Adsız not" }
+                        if (updatedTitle != noteTitle) {
+                            noteTitle = updatedTitle
+                            markEdited()
+                        }
+                        showTitleEditor = false
+                    }) { Text("Tamam") }
+                },
+                dismissButton = { TextButton(onClick = { showTitleEditor = false }) { Text("Vazgeç") } },
+            )
+        }
+
+        if (loadError != null) {
+            AlertDialog(
+                onDismissRequest = { onBack?.invoke() },
+                title = { Text("Not açılamadı") },
+                text = { Text(loadError.orEmpty()) },
+                confirmButton = { TextButton(onClick = { onBack?.invoke() }) { Text("Geri dön") } },
+            )
+        }
+
+        if (!noteLoaded && loadError == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFF8FAFC).copy(alpha = 0.94f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Not yükleniyor…", color = Color(0xFF475467), fontSize = 14.sp)
+            }
+        }
+
+        // 9. Minimal transient toast pill
         AnimatedVisibility(
             visible = statusNotice != null,
             modifier = Modifier
@@ -807,6 +1428,229 @@ internal fun InkPlaygroundScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun WordSideNotePanel(
+    title: String,
+    text: String,
+    onTextChange: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val wordCount = remember(text) {
+        text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+    }
+
+    Surface(
+        modifier = Modifier
+            .widthIn(min = 280.dp, max = 380.dp)
+            .fillMaxHeight(),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White.copy(alpha = 0.98f),
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        shadowElevation = 12.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Not Defteri",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF185ABD),
+                    )
+                    Text(
+                        text = "$title · $wordCount kelime",
+                        fontSize = 11.sp,
+                        color = Color(0xFF64748B),
+                        maxLines = 1,
+                    )
+                }
+                TextButton(
+                    onClick = onClose,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF475467)),
+                ) {
+                    Text("Kapat", fontSize = 12.sp)
+                }
+            }
+
+            // Hızlı biçimlendirme şeridi
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    "Başlık" to "\n# ",
+                    "Madde" to "\n• ",
+                    "Görev" to "\n☐ ",
+                    "Ayraç" to "\n──────────\n",
+                ).forEach { (label, snippet) ->
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                val next = if (text.isEmpty()) snippet.trimStart('\n') else text + snippet
+                                onTextChange(next.take(100_000))
+                            },
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFF1F5F9),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF1E293B),
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = Color(0xFFE2E8F0))
+
+            OutlinedTextField(
+                value = text,
+                onValueChange = { onTextChange(it.take(100_000)) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                placeholder = {
+                    Text(
+                        "Ders notlarını, özetleri veya belge açıklamalarını buraya yaz...",
+                        fontSize = 13.sp,
+                        color = Color(0xFF94A3B8),
+                    )
+                },
+            )
+        }
+    }
+}
+
+// ─── Text Element Rendering & Hit-Testing ────────────────────────────────────
+
+private fun buildTextLayout(element: CanvasElement.Text): StaticLayout {
+    val style = when {
+        element.isBold && element.isItalic -> Typeface.BOLD_ITALIC
+        element.isBold -> Typeface.BOLD
+        element.isItalic -> Typeface.ITALIC
+        else -> Typeface.NORMAL
+    }
+    val paint = TextPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        color = element.color.toArgb()
+        textSize = element.fontSize
+        typeface = Typeface.create(Typeface.DEFAULT, style)
+    }
+    val widthPx = element.maxWidth.roundToInt().coerceAtLeast(80)
+    return StaticLayout.Builder
+        .obtain(element.text, 0, element.text.length, paint, widthPx)
+        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+        .setLineSpacing(0f, 1.15f)
+        .setIncludePad(false)
+        .build()
+}
+
+private fun textElementBounds(element: CanvasElement.Text): Rect {
+    val layout = buildTextLayout(element)
+    val padX = if (element.hasBackground) 10f else 4f
+    val padY = if (element.hasBackground) 8f else 4f
+    return Rect(
+        left = element.position.x - padX,
+        top = element.position.y - padY,
+        right = element.position.x + layout.width + padX,
+        bottom = element.position.y + layout.height + padY,
+    )
+}
+
+private fun drawTextElement(
+    nativeCanvas: android.graphics.Canvas,
+    element: CanvasElement.Text,
+    isDarkCanvas: Boolean,
+    showEditOutline: Boolean,
+) {
+    val layout = buildTextLayout(element)
+    val bounds = textElementBounds(element)
+
+    if (element.hasBackground) {
+        val bgPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.FILL
+            color = if (isDarkCanvas) {
+                Color(0xFF1E2430).copy(alpha = 0.90f).toArgb()
+            } else {
+                Color.White.copy(alpha = 0.92f).toArgb()
+            }
+        }
+        val borderPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.STROKE
+            strokeWidth = 1.5f
+            color = element.color.copy(alpha = 0.35f).toArgb()
+        }
+        val rect = RectF(bounds.left, bounds.top, bounds.right, bounds.bottom)
+        nativeCanvas.drawRoundRect(rect, 10f, 10f, bgPaint)
+        nativeCanvas.drawRoundRect(rect, 10f, 10f, borderPaint)
+    }
+
+    if (showEditOutline) {
+        val outlinePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.STROKE
+            strokeWidth = 1.5f
+            color = Color(0xFF155EEF).copy(alpha = 0.55f).toArgb()
+        }
+        val rect = RectF(bounds.left, bounds.top, bounds.right, bounds.bottom)
+        nativeCanvas.drawRoundRect(rect, 8f, 8f, outlinePaint)
+    }
+
+    nativeCanvas.withSave {
+        translate(element.position.x, element.position.y)
+        layout.draw(this)
+    }
+}
+
+private fun findTextElementAt(
+    worldPoint: Offset,
+    elements: List<CanvasElement>,
+    pageIndex: Int,
+    visibleLayerIds: Set<Int>,
+): CanvasElement.Text? {
+    return elements.asReversed()
+        .filterIsInstance<CanvasElement.Text>()
+        .firstOrNull { element ->
+            element.pageIndex == pageIndex &&
+                    element.layerId in visibleLayerIds &&
+                    textElementBounds(element).inflate(10f).contains(worldPoint)
+        }
+}
+
+private fun textTouchesSegment(
+    element: CanvasElement.Text,
+    segStart: Offset,
+    segEnd: Offset,
+    radius: Float,
+): Boolean {
+    val expanded = textElementBounds(element).inflate(radius)
+    val length = distPoints(segStart, segEnd)
+    val samples = (length / max(4f, radius * 0.5f)).toInt().coerceIn(1, 200)
+    return (0..samples).any { index ->
+        val t = index.toFloat() / samples
+        val pt = Offset(
+            segStart.x + (segEnd.x - segStart.x) * t,
+            segStart.y + (segEnd.y - segStart.y) * t,
+        )
+        expanded.contains(pt)
     }
 }
 
@@ -945,6 +1789,7 @@ private fun createManualShape(
     color: Color,
     width: Float,
     layerId: Int,
+    pageIndex: Int,
 ): CanvasElement.Shape? {
     val kind = when (tool) {
         DrawingTool.LINE -> ShapeKind.LINE
@@ -968,6 +1813,7 @@ private fun createManualShape(
         end = end,
         color = color,
         strokeWidth = width,
+        pageIndex = pageIndex,
     )
 }
 
@@ -1022,7 +1868,7 @@ private fun DrawScope.drawVectorShape(shape: CanvasElement.Shape) {
         ShapeKind.PARALLELOGRAM,
         ShapeKind.TRAPEZOID,
         ShapeKind.STAR,
-        -> {
+            -> {
             val points = shapePolygonPoints(shape.kind, topLeft, shapeSize, shape.vertices)
             val path = Path().apply {
                 moveTo(points.first().x, points.first().y)
@@ -1062,8 +1908,8 @@ private fun shapePolygonPoints(
             val radius = if (index % 2 == 0) 1f else .43f
             val angle = -Math.PI / 2.0 + index * Math.PI / 5.0
             Offset(
-                cx + kotlin.math.cos(angle).toFloat() * size.width * .5f * radius,
-                cy + kotlin.math.sin(angle).toFloat() * size.height * .5f * radius,
+                cx + cos(angle).toFloat() * size.width * .5f * radius,
+                cy + sin(angle).toFloat() * size.height * .5f * radius,
             )
         }
         ShapeKind.PENTAGON, ShapeKind.HEXAGON -> {
@@ -1071,8 +1917,8 @@ private fun shapePolygonPoints(
             (0 until sides).map { index ->
                 val angle = -Math.PI / 2.0 + index * 2.0 * Math.PI / sides
                 Offset(
-                    cx + kotlin.math.cos(angle).toFloat() * size.width * .5f,
-                    cy + kotlin.math.sin(angle).toFloat() * size.height * .5f,
+                    cx + cos(angle).toFloat() * size.width * .5f,
+                    cy + sin(angle).toFloat() * size.height * .5f,
                 )
             }
         }
@@ -1154,6 +2000,7 @@ private fun shapeTouchesSegment(
 private fun eraseAlongSegment(
     current: List<CanvasElement>,
     targetLayerId: Int,
+    targetPageIndex: Int,
     mode: EraserMode,
     worldStart: Offset,
     worldEnd: Offset,
@@ -1161,17 +2008,24 @@ private fun eraseAlongSegment(
 ): List<CanvasElement> {
     if (mode == EraserMode.OBJECT) {
         return current.filterNot { element ->
-            element.layerId == targetLayerId && elementTouchesSegment(element, worldStart, worldEnd, radius)
+            element.pageIndex == targetPageIndex &&
+                    element.layerId == targetLayerId &&
+                    elementTouchesSegment(element, worldStart, worldEnd, radius)
         }
     }
     val mask = EraseMask(worldStart, worldEnd, radius)
     return current.map { element ->
-        if (element.layerId != targetLayerId || !elementTouchesSegment(element, worldStart, worldEnd, radius)) {
+        if (
+            element.pageIndex != targetPageIndex ||
+            element.layerId != targetLayerId ||
+            !elementTouchesSegment(element, worldStart, worldEnd, radius)
+        ) {
             element
         } else {
             when (element) {
                 is CanvasElement.Ink -> element.copy(eraseMasks = addOrExtendEraseMask(element.eraseMasks, mask))
                 is CanvasElement.Shape -> element.copy(eraseMasks = addOrExtendEraseMask(element.eraseMasks, mask))
+                is CanvasElement.Text -> element
             }
         }
     }
@@ -1194,12 +2048,14 @@ private fun elementTouchesSegment(element: CanvasElement, start: Offset, end: Of
     when (element) {
         is CanvasElement.Ink -> strokeTouchesSegment(element.stroke, start, end, radius)
         is CanvasElement.Shape -> shapeTouchesSegment(element, start, end, radius)
+        is CanvasElement.Text -> textTouchesSegment(element, start, end, radius)
     }
 
 private fun elementIsErasedAt(element: CanvasElement, point: Offset): Boolean =
     when (element) {
         is CanvasElement.Ink -> element.eraseMasks
         is CanvasElement.Shape -> element.eraseMasks
+        is CanvasElement.Text -> emptyList()
     }.any { distanceToEraseMask(point, it) <= it.radius }
 
 private fun distanceToEraseMask(point: Offset, mask: EraseMask): Float {
@@ -1212,11 +2068,18 @@ private fun distanceToEraseMask(point: Offset, mask: EraseMask): Float {
 private fun sampleColorAtWorld(
     worldPoint: Offset,
     elements: List<CanvasElement>,
+    pageIndex: Int,
     visibleLayerIds: Set<Int>,
     background: Color,
 ): Color {
     elements.asReversed().forEach { element ->
-        if (element.layerId !in visibleLayerIds || elementIsErasedAt(element, worldPoint)) return@forEach
+        if (
+            element.pageIndex != pageIndex ||
+            element.layerId !in visibleLayerIds ||
+            elementIsErasedAt(element, worldPoint)
+        ) {
+            return@forEach
+        }
         when (element) {
             is CanvasElement.Ink -> {
                 if (strokeDistanceToPoint(element.stroke, worldPoint) <= element.stroke.brush.size * .5f + 7f) {
@@ -1225,6 +2088,11 @@ private fun sampleColorAtWorld(
             }
             is CanvasElement.Shape -> {
                 if (shapeDistanceToPoint(element, worldPoint) <= element.strokeWidth * .5f + 7f) {
+                    return element.color
+                }
+            }
+            is CanvasElement.Text -> {
+                if (textElementBounds(element).contains(worldPoint)) {
                     return element.color
                 }
             }
@@ -1299,27 +2167,34 @@ private fun shapeDistanceToPoint(shape: CanvasElement.Shape, point: Offset): Flo
     }
 }
 
-private suspend fun renderFirstPdfPage(context: Context, uri: Uri): Bitmap =
+private suspend fun renderPdfPage(
+    context: Context,
+    uri: Uri,
+    pageIndex: Int,
+): Pair<Bitmap, Int> =
     withContext(Dispatchers.IO) {
         val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
             ?: error("PDF dosyası açılamadı")
         descriptor.use { fileDescriptor ->
             PdfRenderer(fileDescriptor).use { renderer ->
-                check(renderer.pageCount > 0) { "PDF boş" }
-                val page = renderer.openPage(0)
+                val count = renderer.pageCount
+                check(count > 0) { "PDF boş" }
+                val safeIndex = pageIndex.coerceIn(0, count - 1)
+                val page = renderer.openPage(safeIndex)
                 try {
                     val longestSide = max(page.width, page.height).toFloat()
-                    val scale = min(1f, 2048f / longestSide)
+                    val scale = min(1.5f, 2048f / longestSide)
                     val width = (page.width * scale).roundToInt().coerceAtLeast(1)
                     val height = (page.height * scale).roundToInt().coerceAtLeast(1)
-                    Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bmp ->
                         page.render(
-                            bitmap,
+                            bmp,
                             null,
                             null,
                             PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY,
                         )
                     }
+                    bitmap to count
                 } finally {
                     page.close()
                 }

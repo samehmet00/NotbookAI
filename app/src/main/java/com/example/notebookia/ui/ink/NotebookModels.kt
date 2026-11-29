@@ -52,6 +52,7 @@ internal enum class DrawingTool(
     MARKER("Keçeli Kalem", isInk = true, isShape = false),
     HIGHLIGHTER("Fosforlu", isInk = true, isShape = false),
     ERASER("Silgi", isInk = false, isShape = false),
+    TEXT("Metin", isInk = false, isShape = false),
     LINE("Çizgi", isInk = false, isShape = true),
     ARROW("Ok", isInk = false, isShape = true),
     RECTANGLE("Dikdörtgen", isInk = false, isShape = true),
@@ -104,6 +105,7 @@ internal enum class FlyoutPanel {
     BRUSH,
     COLOR,
     ERASER,
+    TEXT,
     SHAPE,
     LAYERS,
     PAPER,
@@ -127,12 +129,14 @@ internal val defaultLayers = listOf(
 internal sealed interface CanvasElement {
     val id: String
     val layerId: Int
+    val pageIndex: Int
 
     data class Ink(
         override val id: String,
         override val layerId: Int,
         val stroke: InkStroke,
         val eraseMasks: List<EraseMask> = emptyList(),
+        override val pageIndex: Int = 0,
     ) : CanvasElement
 
     data class Shape(
@@ -145,6 +149,21 @@ internal sealed interface CanvasElement {
         val strokeWidth: Float,
         val vertices: List<Offset>? = null,
         val eraseMasks: List<EraseMask> = emptyList(),
+        override val pageIndex: Int = 0,
+    ) : CanvasElement
+
+    data class Text(
+        override val id: String,
+        override val layerId: Int,
+        val position: Offset,
+        val text: String,
+        val color: Color,
+        val fontSize: Float = 18f,
+        val isBold: Boolean = false,
+        val isItalic: Boolean = false,
+        val hasBackground: Boolean = false,
+        val maxWidth: Float = 420f,
+        override val pageIndex: Int = 0,
     ) : CanvasElement
 }
 
