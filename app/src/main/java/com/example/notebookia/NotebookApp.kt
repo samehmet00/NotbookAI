@@ -35,6 +35,7 @@ private data class EditorRoute(
     val title: String,
     val paperStyleName: String,
     val documentUri: String?,
+    val startInTextMode: Boolean = false,
 ) : NavKey
 
 @Serializable
@@ -83,6 +84,7 @@ fun NotebookApp() {
                                     title = template.title,
                                     paperStyleName = template.paperStyle.name,
                                     documentUri = null,
+                                    startInTextMode = true,
                                 ),
                             )
                         },
@@ -152,6 +154,7 @@ fun NotebookApp() {
                         initialTitle = key.title,
                         initialPaperStyle = style,
                         documentUri = key.documentUri?.let(Uri::parse),
+                        startInTextMode = key.startInTextMode,
                         noteStore = noteStore,
                         onNoteSaved = { scope.launch { savedNotes = noteStore.listNotes() } },
                         onBack = { backStack.removeLastOrNull() },

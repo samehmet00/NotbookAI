@@ -103,6 +103,8 @@ internal fun recognizeShapeFromPoints(rawPoints: List<Offset>): RecognizedShape?
     val polyArea = abs(shoelaceArea(resampled))
     val areaRatio = polyArea / (w * h)
 
+    recognizeRegularPolygonOrStar(resampled, diag, areaRatio)?.let { return it }
+
     // Score A: Ellipse fit (normalized radius should stay near 1.0)
     val radii = normPts.map { hypot(it.x, it.y) }
     val meanNormR = radii.average().toFloat()
@@ -221,6 +223,125 @@ internal fun recognizeShapeFromPoints(rawPoints: List<Offset>): RecognizedShape?
     return null
 }
 
+private fun recognizeRegularPolygonOrStar(
+    pointsWithClosingPoint: List<Offset>,
+    diagonal: Float,
+    areaRatio: Float,
+): RecognizedShape? {
+    val points = if (
+        distPoints(pointsWithClosingPoint.first(), pointsWithClosingPoint.last()) < diagonal * .30f
+    ) {
+        pointsWithClosingPoint.dropLast(1)
+    } else {
+        pointsWithClosingPoint
+    }
+    if (points.size < 12) return null
+
+    val simplified = simplifyClosedPolygon(points, diagonal * .035f)
+    if (simplified.size !in 4..12) return null
+    val center = Offset(
+        simplified.map { it.x }.average().toFloat(),
+        simplified.map { it.y }.average().toFloat(),
+    )
+    val radii = simplified.map { distPoints(it, center) }
+    val meanRadius = radii.average().toFloat().coerceAtLeast(1f)
+    val radiusVariation = radii.map { abs(it - meanRadius) }.average().toFloat() / meanRadius
+    val edges = simplified.indices.map { index ->
+        distPoints(simplified[index], simplified[(index + 1) % simplified.size])
+    }
+    val meanEdge = edges.average().toFloat().coerceAtLeast(1f)
+    val edgeVariation = edges.map { abs(it - meanEdge) }.average().toFloat() / meanEdge
+
+    if (simplified.size == 5 || simplified.size == 6) {
+        if (radiusVariation < .48f && edgeVariation < .62f && areaRatio in .38f.. .82f) {
+            return RecognizedShape(
+                kind = if (simplified.size == 5) ShapeKind.PENTAGON else ShapeKind.HEXAGON,
+                start = Offset(points.minOf { it.x }, points.minOf { it.y }),
+                end = Offset(points.maxOf { it.x }, points.maxOf { it.y }),
+                vertices = simplified,
+            )
+        }
+    }
+
+    if (simplified.size == 10) {
+        val evenRadius = radii.filterIndexed { index, _ -> index % 2 == 0 }.average().toFloat()
+        val oddRadius = radii.filterIndexed { index, _ -> index % 2 != 0 }.average().toFloat()
+        val outerRadius = max(evenRadius, oddRadius)
+        val innerRadius = min(evenRadius, oddRadius)
+        if (
+            innerRadius > 0f &&
+            outerRadius / innerRadius > 1.18f &&
+            areaRatio in .12f.. .82f
+        ) {
+            return RecognizedShape(
+                kind = ShapeKind.STAR,
+                start = Offset(points.minOf { it.x }, points.minOf { it.y }),
+                end = Offset(points.maxOf { it.x }, points.maxOf { it.y }),
+                vertices = simplified,
+            )
+        }
+    }
+
+    if (simplified.size == 5 && areaRatio < .72f) {
+        val inputRadii = points.map { distPoints(it, center) }
+        val maxRadius = inputRadii.maxOrNull() ?: 0f
+        val minRadius = inputRadii.minOrNull() ?: maxRadius
+        if (maxRadius > 0f && minRadius / maxRadius < .72f) {
+            return RecognizedShape(
+                kind = ShapeKind.STAR,
+                start = Offset(points.minOf { it.x }, points.minOf { it.y }),
+                end = Offset(points.maxOf { it.x }, points.maxOf { it.y }),
+            )
+        }
+    }
+    return null
+}
+
+private fun simplifyClosedPolygon(points: List<Offset>, tolerance: Float): List<Offset> {
+    val center = Offset(
+        points.map { it.x }.average().toFloat(),
+        points.map { it.y }.average().toFloat(),
+    )
+    val anchorIndex = points.indices.maxByOrNull { distPoints(points[it], center) } ?: return points
+    val rotated = points.drop(anchorIndex) + points.take(anchorIndex)
+    val splitIndex = (1 until rotated.size).maxByOrNull { distPoints(rotated[0], rotated[it]) }
+        ?: return points
+
+    fun simplifyOpen(line: List<Offset>): List<Offset> {
+        if (line.size <= 2) return line
+        val keep = BooleanArray(line.size)
+        keep[0] = true
+        keep[line.lastIndex] = true
+        fun split(first: Int, last: Int) {
+            if (last <= first + 1) return
+            var farthestIndex = -1
+            var farthestDistance = 0f
+            for (index in first + 1 until last) {
+                val distance = distancePointToSegment(line[index], line[first], line[last])
+                if (distance > farthestDistance) {
+                    farthestDistance = distance
+                    farthestIndex = index
+                }
+            }
+            if (farthestDistance > tolerance && farthestIndex >= 0) {
+                keep[farthestIndex] = true
+                split(first, farthestIndex)
+                split(farthestIndex, last)
+            }
+        }
+        split(0, line.lastIndex)
+        return line.filterIndexed { index, _ -> keep[index] }
+    }
+
+    val firstHalf = simplifyOpen(rotated.subList(0, splitIndex + 1))
+    val secondHalf = simplifyOpen(rotated.subList(splitIndex, rotated.size) + rotated.first())
+    val vertices = firstHalf + secondHalf.drop(1).dropLast(1)
+    return vertices.fold(mutableListOf()) { result, point ->
+        if (result.isEmpty() || distPoints(result.last(), point) > tolerance * .35f) result += point
+        result
+    }
+}
+
 private fun recognizeAdditionalPolygon(
     pointsWithClosingPoint: List<Offset>,
     diagonal: Float,
@@ -252,7 +373,7 @@ private fun recognizeAdditionalPolygon(
 
     val candidates = points.indices.filter { index ->
         val score = cornerScores[index]
-        score >= .72f && (-2..2).all { offset ->
+        score >= .50f && (-2..2).all { offset ->
             offset == 0 || score >= cornerScores[(index + offset + count) % count]
         }
     }.sorted()
@@ -261,13 +382,13 @@ private fun recognizeAdditionalPolygon(
     val groups = mutableListOf<MutableList<Int>>()
     candidates.forEach { candidate ->
         val lastGroup = groups.lastOrNull()
-        if (lastGroup == null || candidate - lastGroup.last() > 4) {
+        if (lastGroup == null || candidate - lastGroup.last() > 6) {
             groups += mutableListOf(candidate)
         } else {
             lastGroup += candidate
         }
     }
-    if (groups.size > 1 && groups.first().first() + count - groups.last().last() <= 4) {
+    if (groups.size > 1 && groups.first().first() + count - groups.last().last() <= 6) {
         groups.first().addAll(groups.removeAt(groups.lastIndex))
     }
     val vertices = groups.map { group -> group.maxBy { cornerScores[it] } }
@@ -280,7 +401,7 @@ private fun recognizeAdditionalPolygon(
             distancePointToSegment(point, vertices[index], vertices[(index + 1) % vertices.size])
         }
     }.average().toFloat() / diagonal
-    if (error > .055f) return null
+    if (error > .12f) return null
 
     val edgeLengths = vertices.indices.map { index ->
         distPoints(vertices[index], vertices[(index + 1) % vertices.size])
@@ -292,6 +413,19 @@ private fun recognizeAdditionalPolygon(
     val radii = vertices.map { hypot(it.x - cx, it.y - cy) }
     val meanRadius = radii.average().toFloat().coerceAtLeast(1f)
     val radiusVariation = radii.map { abs(it - meanRadius) }.average().toFloat() / meanRadius
+
+    if (vertices.size == 5 && areaRatio < .72f) {
+        val inputRadii = points.map { distPoints(it, Offset(cx, cy)) }
+        val maxInputRadius = inputRadii.maxOrNull() ?: 0f
+        val minInputRadius = inputRadii.minOrNull() ?: maxInputRadius
+        if (maxInputRadius > 0f && minInputRadius / maxInputRadius < .72f) {
+            return RecognizedShape(
+                kind = ShapeKind.STAR,
+                start = Offset(points.minOf { it.x }, points.minOf { it.y }),
+                end = Offset(points.maxOf { it.x }, points.maxOf { it.y }),
+            )
+        }
+    }
 
     val kind = when (vertices.size) {
         4 -> {
@@ -315,9 +449,9 @@ private fun recognizeAdditionalPolygon(
                 else -> null
             }
         }
-        5 -> if (edgeVariation < .32f && radiusVariation < .30f) ShapeKind.PENTAGON else null
-        6 -> if (edgeVariation < .32f && radiusVariation < .30f) ShapeKind.HEXAGON else null
-        10 -> if (edgeVariation < .42f) ShapeKind.STAR else null
+        5 -> if (edgeVariation < .68f && radiusVariation < .60f) ShapeKind.PENTAGON else null
+        6 -> if (edgeVariation < .68f && radiusVariation < .60f) ShapeKind.HEXAGON else null
+        10 -> if (edgeVariation < .78f && radiusVariation > .08f) ShapeKind.STAR else null
         else -> null
     } ?: return null
 

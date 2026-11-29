@@ -51,6 +51,7 @@ internal enum class NotebookGlyph {
     LOCK_OFF,
     TRASH,
     PIN,
+    CHEVRON_LEFT,
     CHEVRON_RIGHT,
     RESET_ZOOM,
     SMART_SHAPE,
@@ -438,6 +439,11 @@ internal fun NotebookIcon(
             NotebookGlyph.PIN -> {
                 drawCircle(tint, w * 0.18f, Offset(w * 0.50f, h * 0.34f), style = stroke)
                 drawLine(tint, Offset(w * 0.50f, h * 0.52f), Offset(w * 0.50f, h * 0.84f), sw, StrokeCap.Round)
+            }
+
+            NotebookGlyph.CHEVRON_LEFT -> {
+                drawLine(tint, Offset(w * 0.64f, h * 0.22f), Offset(w * 0.34f, h * 0.50f), sw * 1.15f, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.34f, h * 0.50f), Offset(w * 0.64f, h * 0.78f), sw * 1.15f, StrokeCap.Round)
             }
 
             NotebookGlyph.CHEVRON_RIGHT -> {

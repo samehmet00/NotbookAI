@@ -107,7 +107,7 @@ private sealed interface RecentEntry {
     val timestampMillis: Long
 
     data class NoteItem(val note: InkNoteSummary, val paperLabel: String) : RecentEntry {
-        override val id: String = "note_${note.hashCode()}_${note.updatedAtMillis}"
+        override val id: String = "note_${note.id}"
         override val title: String = note.title
         override val subtitle: String = paperLabel
         override val timestampMillis: Long = note.updatedAtMillis
@@ -782,5 +782,5 @@ private fun Context.displayName(uri: Uri): String {
                 }
             }
     }.getOrNull()
-    return queriedName?.takeIf { it.isNotBlank() } ?: "PDF belgesi"
+    return queriedName?.takeIf { it.isNotBlank() } ?: "Belge"
 }

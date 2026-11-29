@@ -269,12 +269,11 @@ internal object DocumentIO {
     }
 
     private fun writeDocx(output: OutputStream, content: String, fontSize: Int, bold: Boolean) {
-        val size = (fontSize * 1.5f).toInt().coerceIn(16, 72)
+        val size = (fontSize * 2).coerceIn(16, 96)
         val boldTag = if (bold) "<w:b/>" else ""
         val paragraphs = content.split('\n').joinToString("") { line ->
-            """<w:p><w:r><w:rPr>""" + boldTag + """<w:sz w:val=""" + size +
-                """/></w:rPr><w:t xml:space="preserve">""" + xmlEscape(line) +
-                """</w:t></w:r></w:p>"""
+            """<w:p><w:r><w:rPr>""" + boldTag + """<w:sz w:val="$size"/></w:rPr><w:t xml:space="preserve">""" +
+                xmlEscape(line) + """</w:t></w:r></w:p>"""
         }
         val doc = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$paragraphs<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>"""

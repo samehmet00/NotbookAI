@@ -174,3 +174,48 @@ internal data class EraseMask(
     val radius: Float,
     val points: List<Offset> = listOf(start, end),
 )
+
+internal const val DEFAULT_WORD_TEXT_COLOR_ARGB: Int = 0xFF1B2430.toInt()
+
+internal enum class WordRibbonTab(val label: String) {
+    HOME("Giriş"),
+    INSERT("Ekle"),
+    LAYOUT("Düzen"),
+    REVIEW("Gözden geçir"),
+}
+
+internal enum class DocAlign(val label: String) {
+    LEFT("Sola"),
+    CENTER("Ortala"),
+    RIGHT("Sağa"),
+}
+
+internal enum class DocFontFamily(val label: String) {
+    SANS("Sans"),
+    SERIF("Serif"),
+    MONO("Mono"),
+}
+
+internal enum class DocMargin(
+    val label: String,
+    val horizontalDp: Int,
+    val verticalDp: Int,
+) {
+    NARROW("Dar", 20, 22),
+    NORMAL("Normal", 36, 36),
+    WIDE("Geniş", 52, 46),
+}
+
+internal data class WordDocumentStyle(
+    val isDocumentMode: Boolean = false,
+    val fontSizeSp: Float = 16f,
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val underline: Boolean = false,
+    val align: DocAlign = DocAlign.LEFT,
+    val fontFamily: DocFontFamily = DocFontFamily.SANS,
+    val lineSpacingMultiplier: Float = 1.45f,
+    val textColorArgb: Int = DEFAULT_WORD_TEXT_COLOR_ARGB,
+    val margin: DocMargin = DocMargin.NORMAL,
+    val showHeaderFooter: Boolean = true,
+)

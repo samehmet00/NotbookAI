@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -65,7 +66,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun NotebookSideDock(
     isRailVisible: Boolean,
-    isPinned: Boolean,
+    isDocumentMode: Boolean = false,
     activeFlyout: FlyoutPanel,
     selectedTool: DrawingTool,
     lastInkTool: DrawingTool,
@@ -84,7 +85,7 @@ internal fun NotebookSideDock(
     paperStyle: PaperStyle,
     hasConfiguredAi: Boolean,
     onExpandRail: () -> Unit,
-    onTogglePin: () -> Unit,
+    onCollapseRail: () -> Unit,
     onSelectTool: (DrawingTool) -> Unit,
     onToggleFlyout: (FlyoutPanel) -> Unit,
     onSelectColor: (InkColorOption) -> Unit,
@@ -204,24 +205,24 @@ internal fun NotebookSideDock(
             modifier = Modifier.align(Alignment.CenterStart),
         ) {
             Row(
-                modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 16.dp),
+                modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Main floating tool rail
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = dockSurfaceColor,
-                    shadowElevation = 10.dp,
+                    shadowElevation = 8.dp,
                     tonalElevation = 0.dp,
                 ) {
                     Column(
                         modifier = Modifier
-                            .width(54.dp)
+                            .width(48.dp)
                             .heightIn(max = 680.dp)
-                            .border(1.dp, dockBorderColor, RoundedCornerShape(24.dp))
+                            .border(1.dp, dockBorderColor, RoundedCornerShape(22.dp))
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
@@ -365,20 +366,22 @@ internal fun NotebookSideDock(
 
                         RailDivider(dockBorderColor)
 
-                        // 8. Word-style side note editor
-                        RailIconButton(
-                            glyph = NotebookGlyph.NOTE_PANEL,
-                            description = "Word not defteri",
-                            isSelected = isWordNoteOpen,
-                            activeBg = activePillBg,
-                            activeTint = activeIconTint,
-                            inactiveTint = iconPrimary,
-                            badgeDotColor = if (hasWordNoteContent && !isWordNoteOpen) accentColor else null,
-                            onClick = {
-                                onToggleWordNote()
-                                onInteraction()
-                            },
-                        )
+                        // 8. Word-style side note editor (shown in canvas/PDF mode)
+                        if (!isDocumentMode) {
+                            RailIconButton(
+                                glyph = NotebookGlyph.NOTE_PANEL,
+                                description = "Word not defteri",
+                                isSelected = isWordNoteOpen,
+                                activeBg = activePillBg,
+                                activeTint = activeIconTint,
+                                inactiveTint = iconPrimary,
+                                badgeDotColor = if (hasWordNoteContent && !isWordNoteOpen) accentColor else null,
+                                onClick = {
+                                    onToggleWordNote()
+                                    onInteraction()
+                                },
+                            )
+                        }
 
                         // 9. Layers
                         RailIconButton(
@@ -415,18 +418,15 @@ internal fun NotebookSideDock(
 
                         RailDivider(dockBorderColor)
 
-                        // 12. Pin / auto-hide toggle
+                        // 12. Collapse rail (left arrow at bottom)
                         RailIconButton(
-                            glyph = NotebookGlyph.PIN,
-                            description = if (isPinned) "Otomatik gizlemeyi aç" else "Çubuğu sabitle",
-                            isSelected = isPinned,
+                            glyph = NotebookGlyph.CHEVRON_LEFT,
+                            description = "Kalem çubuğunu gizle",
+                            isSelected = false,
                             activeBg = activePillBg,
                             activeTint = activeIconTint,
                             inactiveTint = iconMuted,
-                            onClick = {
-                                onTogglePin()
-                                onInteraction()
-                            },
+                            onClick = onCollapseRail,
                         )
                     }
                 }
@@ -747,13 +747,15 @@ private fun TextFlyoutContent(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val density = LocalDensity.current
             Text("Kutu genişliği", style = MaterialTheme.typography.labelMedium, color = mutedText)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                listOf("Dar" to 280f, "Orta" to 420f, "Geniş" to 620f).forEach { (label, w) ->
-                    val active = kotlin.math.abs(maxWidth - w) < 20f
+                listOf("Dar" to 220.dp, "Orta" to 320.dp, "Geniş" to 440.dp).forEach { (label, dpWidth) ->
+                    val w = with(density) { dpWidth.toPx() }
+                    val active = kotlin.math.abs(maxWidth - w) < with(density) { 24.dp.toPx() }
                     Box(
                         modifier = Modifier
                             .weight(1f)

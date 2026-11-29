@@ -295,108 +295,115 @@ internal fun DocumentEditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(insets)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(insets),
         ) {
-            Column(
-                modifier = Modifier.widthIn(max = 920.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            // Pinned Word-style top ribbon
+            Surface(
+                color = Color.White,
+                shadowElevation = 2.dp,
             ) {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            EditorRibbonTab.entries.forEach { tab ->
-                                TextButton(onClick = { selectedTab = tab }) {
-                                    Text(
-                                        tab.label,
-                                        color = if (selectedTab == tab) Color(0xFF174B70)
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                }
-                            }
-                        }
-                        androidx.compose.material3.HorizontalDivider()
-                        when (selectedTab) {
-                            EditorRibbonTab.HOME -> Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                OutlinedButton(onClick = {
-                                    draft.bold = !draft.bold
-                                }) {
-                                    Text(if (draft.bold) "B · Kalın" else "B")
-                                }
-                                OutlinedButton(onClick = {
-                                    draft.fontSize = (draft.fontSize - 2).coerceAtLeast(12)
-                                }) { Text("A−") }
-                                Text(draft.fontSize.toString() + " pt", style = MaterialTheme.typography.labelLarge)
-                                OutlinedButton(onClick = {
-                                    draft.fontSize = (draft.fontSize + 2).coerceAtMost(24)
-                                }) { Text("A+") }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        EditorRibbonTab.entries.forEach { tab ->
+                            val active = selectedTab == tab
+                            TextButton(onClick = { selectedTab = tab }) {
                                 Text(
-                                    currentText.length.toString() + " karakter",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-
-                            EditorRibbonTab.INSERT -> Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                OutlinedButton(onClick = {
-                                    draft.append("\nTarih: " + SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("tr-TR")).format(Date()))
-                                }) { Text("Tarih ekle") }
-                                OutlinedButton(onClick = { draft.append("\n• ") }) { Text("Madde işareti") }
-                                OutlinedButton(onClick = { draft.append("\n\nİmza: __________________") }) { Text("İmza alanı") }
-                            }
-
-                            EditorRibbonTab.REVIEW -> Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    currentText.lineSequence().count().toString() + " satır  ·  " +
-                                        currentText.length + " karakter",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tab.label,
+                                    color = if (active) Color(0xFF185ABD)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 )
                             }
                         }
                     }
-                }
+                    androidx.compose.material3.HorizontalDivider(color = Color(0xFFE1E6EE))
+                    when (selectedTab) {
+                        EditorRibbonTab.HOME -> Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(onClick = {
+                                draft.bold = !draft.bold
+                            }) {
+                                Text(if (draft.bold) "B · Kalın" else "B")
+                            }
+                            OutlinedButton(onClick = {
+                                draft.fontSize = (draft.fontSize - 2).coerceAtLeast(12)
+                            }) { Text("A−") }
+                            Text(draft.fontSize.toString() + " pt", style = MaterialTheme.typography.labelLarge)
+                            OutlinedButton(onClick = {
+                                draft.fontSize = (draft.fontSize + 2).coerceAtMost(24)
+                            }) { Text("A+") }
+                            Text(
+                                currentText.length.toString() + " karakter",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
 
-                OutlinedTextField(
-                    value = draft.title,
-                    onValueChange = { draft.title = it.take(120) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Dosya adı") },
-                    singleLine = true,
-                )
+                        EditorRibbonTab.INSERT -> Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(onClick = {
+                                draft.append("\nTarih: " + SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("tr-TR")).format(Date()))
+                            }) { Text("Tarih ekle") }
+                            OutlinedButton(onClick = { draft.append("\n• ") }) { Text("Madde işareti") }
+                            OutlinedButton(onClick = { draft.append("\n\nİmza: __________________") }) { Text("İmza alanı") }
+                        }
+
+                        EditorRibbonTab.REVIEW -> Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val words = currentText.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+                            Text(
+                                "$words kelime  ·  ${currentText.lineSequence().count()} satır  ·  ${currentText.length} karakter",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    androidx.compose.material3.HorizontalDivider(color = Color(0xFFE1E6EE))
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    OutlinedTextField(
+                        value = draft.title,
+                        onValueChange = { draft.title = it.take(120) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Dosya adı") },
+                        singleLine = true,
+                    )
 
                 if (isLoading) {
                     Box(
@@ -494,6 +501,7 @@ internal fun DocumentEditorScreen(
                     }
                 }
             }
+        }
         }
     }
 }
