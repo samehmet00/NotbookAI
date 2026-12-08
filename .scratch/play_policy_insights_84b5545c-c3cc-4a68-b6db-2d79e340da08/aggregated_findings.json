@@ -1,0 +1,134 @@
+{
+    "findings": [
+        {
+            "psl_constant": "NAME",
+            "policy_id": "data_safety_section",
+            "issue_summary": "**User-Initiated Collection**: Disclosure is exempt, but name data included in exported forms must be declared in the Play Store Data Safety form.",
+            "severity": "IMPORTANT",
+            "files_involved": [
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkNoteStore.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+            ],
+            "evidence": "DocumentEditorScreen.kt:516-517 presents the name field, :537 stores `fullName`, and :572-579 includes it as `Ad Soyad` in generated form content. The user's Save/export action launches ACTION_CREATE_DOCUMENT at :179-188, then DocumentIO.kt:75-95 writes the content to the selected URI. This is user-triggered; no background transfer is shown. The `familyName` at InkNoteStore.kt:187-194 is a brush-family label (`marker`, `highlighter`, or `pressurePen`), not a person's name, and the note store persists locally via Room at :118-171.",
+            "recommendation": "Declare name/form data included in user-exported documents in the Play Data Safety form, and keep destination selection tied to the explicit Save/export action.",
+            "is_transferred": true,
+            "user_initiated": true,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "App functionality: populate and export a user-completed form",
+            "linked_to_user": true,
+            "worker_file": "worker_data_safety_part_1.json",
+            "finding_id": "1"
+        },
+        {
+            "psl_constant": "EMAIL",
+            "policy_id": "data_safety_section",
+            "issue_summary": "**User-Initiated Collection**: Disclosure is exempt, but email data included in exported forms must be declared in the Play Store Data Safety form.",
+            "severity": "IMPORTANT",
+            "files_involved": [
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+            ],
+            "evidence": "DocumentEditorScreen.kt:517 presents the E-posta field, :538 stores `email`, and :572-579 includes it in generated form content. The user launches ACTION_CREATE_DOCUMENT from Save/export at :179-188; DocumentIO.kt:75-95 writes the content to the user-selected URI. No automatic or background transfer of email is shown.",
+            "recommendation": "Declare email data included in user-exported forms in the Play Data Safety form, and retain explicit destination selection.",
+            "is_transferred": true,
+            "user_initiated": true,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "App functionality: populate and export a user-completed form",
+            "linked_to_user": true,
+            "worker_file": "worker_data_safety_part_1.json",
+            "finding_id": "2"
+        },
+        {
+            "psl_constant": "USER_ACCOUNT",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Data Safety Compliant (Local-Only)",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/ai/AiCredentialStore.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/ShapeRecognizer.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/AndroidManifest.xml",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/build.gradle.kts",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/gradle/libs.versions.toml"
+            ],
+            "evidence": "AiCredentialStore.kt:38-43 stores provider credentials in `noBackupFilesDir`, :52-70 persists them locally, and :131-147 encrypts them using Android Keystore. ShapeRecognizer.kt contains no `uid` identifier; its recognition logic processes drawing strokes locally. The app manifest declares no INTERNET permission, and the inspected Gradle dependencies/version catalog contain no analytics, advertising, or networking SDK. No account-identifier transmission sink is present in these sources.",
+            "recommendation": "Keep provider credentials in the encrypted no-backup store; review the Data Safety declaration if a future AI integration transmits credentials or account identifiers.",
+            "is_transferred": false,
+            "user_initiated": false,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "Local credential storage and on-device drawing recognition",
+            "linked_to_user": true,
+            "worker_file": "worker_data_safety_part_1.json",
+            "finding_id": "3"
+        },
+        {
+            "psl_constant": "FILES_AND_DOCS",
+            "policy_id": "data_safety_section",
+            "issue_summary": "**User-Initiated Collection**: Disclosure is exempt, but document export must be declared in the Play Store Data Safety form.",
+            "severity": "IMPORTANT",
+            "files_involved": [
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt"
+            ],
+            "evidence": "DocumentIO.kt:57-73 reads a selected file locally. HomeScreen.kt:84-97 uses Android's OpenDocument picker for files the user selects. DocumentEditorScreen.kt:179-188 launches ACTION_CREATE_DOCUMENT from the user's Save/export action; DocumentIO.kt:75-95 writes the exported file through ContentResolver.openOutputStream to the selected URI. The destination is user-selected and ambiguous, so the audit classifies it as first party/service provider under the ambiguity rule.",
+            "recommendation": "Declare documents processed by the explicit export flow in the Play Data Safety form and keep the transfer user-triggered.",
+            "is_transferred": true,
+            "user_initiated": true,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "App functionality: open, edit, and export user-selected documents",
+            "linked_to_user": true,
+            "worker_file": "worker_data_safety_part_1.json",
+            "finding_id": "4"
+        },
+        {
+            "psl_constant": "FILES_AND_DOCS",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Manual Sharing",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/RecentPdfStore.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/AndroidManifest.xml"
+            ],
+            "evidence": "HomeScreen opens a file only after the user selects it with ActivityResultContracts.OpenDocument and requests a scoped persistable read grant. DocumentEditorScreen exports through ACTION_CREATE_DOCUMENT, and DocumentIO writes the document to the output URI selected by the user. The selected storage provider may be a third-party/cloud provider, so this is a user-initiated transfer. Recent URIs and display names are stored in app-private SharedPreferences; the manifest sets android:allowBackup=\"false\". The manifest declares no INTERNET permission, and the inspected build dependencies contain no analytics or advertising SDK.",
+            "recommendation": "No background or silent file transfer was found. Keep the SAF selection and export actions explicit; users choose the source and destination provider.",
+            "is_transferred": true,
+            "user_initiated": true,
+            "is_third_party": true,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "User-requested document opening and export",
+            "linked_to_user": false,
+            "worker_file": "worker_data_safety_part_2.json",
+            "finding_id": "5"
+        },
+        {
+            "psl_constant": "AUDIO",
+            "policy_id": "data_safety_section",
+            "issue_summary": "Data Safety Compliant (Local-Only)",
+            "severity": "SUGGESTION",
+            "files_involved": [
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkNoteStore.kt",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/AndroidManifest.xml",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/build.gradle.kts",
+                "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/gradle/libs.versions.toml"
+            ],
+            "evidence": "InkNoteStore persists Ink stroke coordinates, brush metadata, shapes, and layers in a local Room database. It does not capture or store voice/audio. The manifest declares no microphone or INTERNET permission; inspected dependencies contain no audio capture or upload SDK.",
+            "recommendation": "No AUDIO collection was identified. Reassess Play Data Safety and add an in-app disclosure before adding voice capture or audio upload.",
+            "is_transferred": false,
+            "user_initiated": false,
+            "is_third_party": false,
+            "prominent_disclosure_status": "EXEMPT",
+            "purpose": "Local-only drawing persistence; no audio processing",
+            "linked_to_user": false,
+            "worker_file": "worker_data_safety_part_2.json",
+            "finding_id": "6"
+        }
+    ]
+}

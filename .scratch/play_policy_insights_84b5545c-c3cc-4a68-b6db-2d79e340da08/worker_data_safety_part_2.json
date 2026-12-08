@@ -1,0 +1,46 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "FILES_AND_DOCS",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Manual Sharing",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/RecentPdfStore.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/AndroidManifest.xml"
+      ],
+      "evidence": "HomeScreen opens a file only after the user selects it with ActivityResultContracts.OpenDocument and requests a scoped persistable read grant. DocumentEditorScreen exports through ACTION_CREATE_DOCUMENT, and DocumentIO writes the document to the output URI selected by the user. The selected storage provider may be a third-party/cloud provider, so this is a user-initiated transfer. Recent URIs and display names are stored in app-private SharedPreferences; the manifest sets android:allowBackup=\"false\". The manifest declares no INTERNET permission, and the inspected build dependencies contain no analytics or advertising SDK.",
+      "recommendation": "No background or silent file transfer was found. Keep the SAF selection and export actions explicit; users choose the source and destination provider.",
+      "is_transferred": true,
+      "user_initiated": true,
+      "is_third_party": true,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "User-requested document opening and export",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "AUDIO",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkNoteStore.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/AndroidManifest.xml",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/build.gradle.kts",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/gradle/libs.versions.toml"
+      ],
+      "evidence": "InkNoteStore persists Ink stroke coordinates, brush metadata, shapes, and layers in a local Room database. It does not capture or store voice/audio. The manifest declares no microphone or INTERNET permission; inspected dependencies contain no audio capture or upload SDK.",
+      "recommendation": "No AUDIO collection was identified. Reassess Play Data Safety and add an in-app disclosure before adding voice capture or audio upload.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local-only drawing persistence; no audio processing",
+      "linked_to_user": false
+    }
+  ]
+}

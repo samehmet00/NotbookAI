@@ -1,0 +1,77 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "FILES_AND_DOCS",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt"
+      ],
+      "evidence": "DocumentIO.kt:77 reads a selected URI with ContentResolver.openInputStream, and :105 writes via ContentResolver.openOutputStream. HomeScreen.kt:145 obtains file URIs through OpenDocument; InkPlaygroundScreen.kt:382 and DocumentEditorScreen.kt:175 use ACTION_CREATE_DOCUMENT for user-selected export. The inspected paths show user-directed document I/O and no direct HTTP, analytics, or background upload sink, so off-device transmission is not established by this evidence.",
+      "recommendation": "Keep document import and export user-directed. Reassess the Data Safety declaration if a future app or SDK upload path is added.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local document import, editing, and user-directed export",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "RACE_ETHNICITY",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt"
+      ],
+      "evidence": "InkPlaygroundScreen.kt:1671 records pointer positions in a local variable named tracePoints for drawing and smart-shape recognition; :1679 consumes those points for shape recognition. The exact token race is absent, and no race or ethnicity field or transmission path appears in the inspected file.",
+      "recommendation": "No race or ethnicity collection is indicated by this evidence. Keep drawing geometry local to the canvas feature.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local drawing and shape recognition",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "PERFORMANCE_DIAGNOSTICS",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt"
+      ],
+      "evidence": "InkPlaygroundScreen.kt:1671, :1679, and :1706 use tracePoints to hold canvas pointer coordinates for local shape recognition. The matches do not describe performance timings, battery, latency, or diagnostic reporting, and the inspected path contains no diagnostic upload.",
+      "recommendation": "No performance diagnostics collection is indicated by this evidence. Keep canvas trace points local unless a separately disclosed diagnostics feature is introduced.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local drawing and shape recognition",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "EMAIL",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+      ],
+      "evidence": "DocumentEditorScreen.kt:643 presents an editable E-posta field, :684 keeps its value in local Compose state, and :791 includes it in the user-authored form text. The resulting text is saved through DocumentIO.write at DocumentEditorScreen.kt:132 only in the document save flow; no app or SDK network sink is shown in the inspected files.",
+      "recommendation": "Keep the form email within the user-controlled document save flow. Add the appropriate disclosure and Data Safety declaration before introducing a network upload path.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "App functionality; user-authored form content",
+      "linked_to_user": true
+    }
+  ]
+}

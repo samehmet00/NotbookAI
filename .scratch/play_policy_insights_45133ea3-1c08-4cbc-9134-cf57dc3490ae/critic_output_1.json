@@ -1,0 +1,18 @@
+{
+  "1": {
+    "action": "MANUAL_REVIEW",
+    "confidence": "Medium",
+    "critic_justification": "The user-triggered Save/Export actions call requestExport(), which launches ACTION_CREATE_DOCUMENT, and DocumentIO.write() writes through ContentResolver.openOutputStream(). This supports user_initiated=true. The selected document provider is runtime-dependent, however, so the code does not establish whether content stays on-device or is uploaded by a cloud provider, nor whether the destination is first- or third-party.",
+    "issue_summary": "Export writes user-selected content to a destination chosen in Android's document picker; Data Safety treatment depends on whether that provider stores the file locally or uploads it.",
+    "severity": "SUGGESTION",
+    "recommendation": "Assess each supported destination/provider before declaring collection or sharing; local-only exports remain on-device, while cloud-provider uploads may require disclosure."
+  },
+  "3": {
+    "action": "MANUAL_REVIEW",
+    "confidence": "Medium",
+    "critic_justification": "FormPage exposes personal fields and DocumentDraftViewModel.formContent() includes the entered name and other fields. The explicit Save/Export path sends that generated text to DocumentIO.write() and a URI selected through ACTION_CREATE_DOCUMENT. The app does not determine from source whether the chosen provider is local or cloud, so transfer beyond the device and third-party status cannot be verified.",
+    "issue_summary": "Personal information entered into the optional form can be exported to a user-selected destination; whether this is off-device sharing depends on the selected document provider.",
+    "severity": "SUGGESTION",
+    "recommendation": "Treat the form as local-only unless the selected provider uploads it; verify provider behavior and disclose cloud exports where applicable."
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "NAME",
+      "policy_id": "data_safety_section",
+      "issue_summary": "**User-Initiated Collection**: Disclosure is exempt, but name data included in exported documents must be declared in the Play Store Data Safety form.",
+      "severity": "IMPORTANT",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkNoteStore.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+      ],
+      "evidence": "DocumentEditorScreen.kt:537 and :572-579 collect `fullName` and include it as `Ad Soyad` in form output. The explicit Save/export flow launches ACTION_CREATE_DOCUMENT at :179-188, then DocumentIO.kt:75-95 writes the form content to the selected URI. This is user-triggered; no background transfer is shown. The `familyName` in InkNoteStore.kt:187-191 is only a brush-family label (`marker`, `highlighter`, or `pressurePen`), not a person's name; note data is persisted to the local Room database at :118-171.",
+      "recommendation": "Declare name/form data when exported through the user-selected document destination, and keep export explicit and user-triggered.",
+      "is_transferred": true,
+      "user_initiated": true,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "App functionality: populate and export a user-completed form",
+      "linked_to_user": true
+    },
+    {
+      "psl_constant": "EMAIL",
+      "policy_id": "data_safety_section",
+      "issue_summary": "**User-Initiated Collection**: Disclosure is exempt, but email data included in exported documents must be declared in the Play Store Data Safety form.",
+      "severity": "IMPORTANT",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+      ],
+      "evidence": "DocumentEditorScreen.kt:538 holds the form's `email`; :572-579 includes it as `E-posta` in the form output. The user explicitly starts Save/export through ACTION_CREATE_DOCUMENT at :179-188, and DocumentIO.kt:75-95 writes the content to the selected URI. No automatic or background transfer of email is shown.",
+      "recommendation": "Declare email data included in exported forms in the Play Data Safety form, and keep destination selection tied to the user's explicit export action.",
+      "is_transferred": true,
+      "user_initiated": true,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "App functionality: populate and export a user-completed form",
+      "linked_to_user": true
+    },
+    {
+      "psl_constant": "FILES_AND_DOCS",
+      "policy_id": "data_safety_section",
+      "issue_summary": "**User-Initiated Collection**: Disclosure is exempt, but document export must be declared in the Play Store Data Safety form.",
+      "severity": "IMPORTANT",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+      ],
+      "evidence": "HomeScreen.kt:82-97 opens Android's OpenDocument picker for a user-selected file, and DocumentIO.kt:57-73 reads it locally. DocumentEditorScreen.kt:179-188 launches ACTION_CREATE_DOCUMENT only from the user's Save/export action; DocumentIO.kt:75-95 writes the exported file through ContentResolver.openOutputStream to the selected URI. The destination is user-selected and ambiguous, so this audit classifies it as first party/service provider per the ambiguity rule.",
+      "recommendation": "Declare files/documents processed by the explicit export flow in the Play Data Safety form; retain user-triggered destination selection.",
+      "is_transferred": true,
+      "user_initiated": true,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "App functionality: open, edit, and export user-selected documents",
+      "linked_to_user": true
+    },
+    {
+      "psl_constant": "USER_ACCOUNT",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/ai/AiCredentialStore.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/AndroidManifest.xml",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/build.gradle.kts",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/gradle/libs.versions.toml"
+      ],
+      "evidence": "AiCredentialStore.kt:28-34 stores provider credentials in noBackupFilesDir; :46-70 saves them locally and :130-147 encrypts them using an Android Keystore key. The manifest has no INTERNET permission, and the inspected app Gradle dependencies/version catalog contain no analytics, advertising, or network SDK. No credential transmission sink appears in these sources.",
+      "recommendation": "Keep provider credentials in the encrypted no-backup store; review the Data Safety declaration if a future AI integration transmits credentials or account identifiers.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local credential storage for AI provider setup",
+      "linked_to_user": true
+    }
+  ]
+}

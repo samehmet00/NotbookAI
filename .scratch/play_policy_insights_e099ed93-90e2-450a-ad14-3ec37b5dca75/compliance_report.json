@@ -1,0 +1,13 @@
+{
+    "data_safety_mismatches": [],
+    "findings": [],
+    "manual_review": [],
+    "metadata": {
+        "app_id": "com.example.notebookai",
+        "overall_compliance": "Compliant",
+        "scan_date": "2026-11-30T18:37:58.003623"
+    },
+    "suggested_declaration": {
+        "collected_data": []
+    }
+}

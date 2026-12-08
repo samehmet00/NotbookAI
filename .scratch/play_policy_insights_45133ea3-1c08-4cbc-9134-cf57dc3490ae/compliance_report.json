@@ -1,0 +1,24 @@
+{
+    "data_safety_mismatches": [],
+    "findings": [],
+    "manual_review": [],
+    "metadata": {
+        "app_id": "com.example.notebookia",
+        "overall_compliance": "Compliant",
+        "scan_date": "2026-11-28T21:52:17.622011"
+    },
+    "suggested_declaration": {
+        "collected_data": [
+            {
+                "data_type": "Files and docs",
+                "linked_to_user": true,
+                "purpose": "App functionality: opening, editing, and exporting user-selected documents"
+            },
+            {
+                "data_type": "Name",
+                "linked_to_user": true,
+                "purpose": "App functionality: populate and export a user-completed form"
+            }
+        ]
+    }
+}

@@ -1,0 +1,46 @@
+{
+    "APP_DIR": "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app",
+    "APP_NAME": "app_name",
+    "GOAL_NAME": "data_safety_part_2",
+    "PACKAGE_NAME": "com.example.notebookai",
+    "REPO_ROOT": "/Users/mehmetsa00/.android-studio/skills/play-policy-insights",
+    "TARGET_SDK": 37,
+    "TEMP_DIR": "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/.scratch/play_policy_insights_e099ed93-90e2-450a-ad14-3ec37b5dca75",
+    "data_sources": {
+        "EMAIL": {
+            "description": "A user\u2019s email address.",
+            "findings": [
+                "src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt (Pattern: .email)"
+            ]
+        },
+        "FILES_AND_DOCS": {
+            "description": "A user\u2019s files or documents, or information about their files or documents such as file names.",
+            "findings": [
+                "src/main/java/com/example/notebookia/data/document/DocumentIO.kt (Pattern: application/pdf)",
+                "src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt (Pattern: application/pdf)"
+            ]
+        },
+        "PERFORMANCE_DIAGNOSTICS": {
+            "description": "Information about the performance of your app. For example battery life, loading time, latency, framerate, or any technical diagnostics.",
+            "findings": [
+                "src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt (Pattern: trace)"
+            ]
+        },
+        "RACE_ETHNICITY": {
+            "description": "Information about a user\u2019s race or ethnicity.",
+            "findings": [
+                "src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt (Pattern: race)"
+            ]
+        }
+    },
+    "disclosure": [
+        "src/main/java/com/example/notebookia/data/document/DocumentIO.kt (Pattern: share)",
+        "src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt (Pattern: AlertDialog)",
+        "src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt (Pattern: AlertDialog)",
+        "src/main/res/xml/backup_rules.xml (Pattern: share)",
+        "src/main/res/xml/data_extraction_rules.xml (Pattern: share)"
+    ],
+    "found_urls": [],
+    "requested_permissions": {},
+    "semantic_files": {}
+}

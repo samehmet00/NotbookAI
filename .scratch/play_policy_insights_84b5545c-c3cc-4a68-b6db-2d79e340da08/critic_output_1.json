@@ -1,0 +1,20 @@
+{
+  "1": {
+    "action": "PRUNED",
+    "confidence": "High",
+    "critic_justification": "The personal-name form branch is not reachable in the current navigation flow: NotebookApp constructs DocumentRoute only with isForm=false for both imported and recent files, and no route construction with isForm=true exists. Therefore the form fields and generated Ad Soyad content do not collect or export a name in the shipping path. InkNoteStore's familyName is a brush-family enum, not a person's name."
+  },
+  "2": {
+    "action": "PRUNED",
+    "confidence": "High",
+    "critic_justification": "The email form field is part of the same unreachable FormPage branch. All DocumentRoute creation sites in NotebookApp set isForm=false, so email is neither collected nor included in an export in the current navigation flow."
+  },
+  "4": {
+    "action": "MANUAL_REVIEW",
+    "confidence": "High",
+    "critic_justification": "The file flow is directly user-triggered: HomeScreen uses OpenDocument, and DocumentEditorScreen uses ACTION_CREATE_DOCUMENT before DocumentIO writes to the selected ContentResolver URI. The sink is the user's selected document provider, which may be local or cloud; the actual provider and any Play Console Data Safety declaration cannot be verified from this codebase. The worker's is_third_party=false follows the prompt's ambiguity rule, but the finding should remain a Play Console review item rather than a confirmed policy violation.",
+    "issue_summary": "Manual review: user-initiated document export",
+    "severity": "SUGGESTION",
+    "recommendation": "Confirm whether the selected document provider can be a cloud/third-party destination and complete the Play Console Data Safety declaration accordingly; the app code does not show background document upload."
+  }
+}

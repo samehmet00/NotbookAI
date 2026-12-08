@@ -1,0 +1,10 @@
+{
+    "key_files": {
+        "gradles": [
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/build.gradle.kts"
+        ],
+        "manifests": [
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/AndroidManifest.xml"
+        ]
+    }
+}

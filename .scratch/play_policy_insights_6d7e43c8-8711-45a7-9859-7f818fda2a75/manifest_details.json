@@ -1,0 +1,8 @@
+{
+    "app_dir": "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app",
+    "app_label": "app_name",
+    "foreground_services": [],
+    "package_name": "com.example.notebookai",
+    "permissions": [],
+    "target_sdk": 37
+}

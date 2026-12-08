@@ -1,0 +1,64 @@
+{
+    "1": {
+        "psl_constant": "NAME",
+        "policy_id": "data_safety_section",
+        "issue_summary": "**User-Initiated Collection**: Disclosure is exempt, but name data included in exported forms must be declared in the Play Store Data Safety form.",
+        "severity": "IMPORTANT",
+        "files_involved": [
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkNoteStore.kt",
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+        ],
+        "evidence": "DocumentEditorScreen.kt:516-517 presents the name field, :537 stores `fullName`, and :572-579 includes it as `Ad Soyad` in generated form content. The user's Save/export action launches ACTION_CREATE_DOCUMENT at :179-188, then DocumentIO.kt:75-95 writes the content to the selected URI. This is user-triggered; no background transfer is shown. The `familyName` at InkNoteStore.kt:187-194 is a brush-family label (`marker`, `highlighter`, or `pressurePen`), not a person's name, and the note store persists locally via Room at :118-171.",
+        "recommendation": "Declare name/form data included in user-exported documents in the Play Data Safety form, and keep destination selection tied to the explicit Save/export action.",
+        "is_transferred": true,
+        "user_initiated": true,
+        "is_third_party": false,
+        "prominent_disclosure_status": "EXEMPT",
+        "purpose": "App functionality: populate and export a user-completed form",
+        "linked_to_user": true,
+        "worker_file": "worker_data_safety_part_1.json",
+        "finding_id": "1"
+    },
+    "2": {
+        "psl_constant": "EMAIL",
+        "policy_id": "data_safety_section",
+        "issue_summary": "**User-Initiated Collection**: Disclosure is exempt, but email data included in exported forms must be declared in the Play Store Data Safety form.",
+        "severity": "IMPORTANT",
+        "files_involved": [
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+        ],
+        "evidence": "DocumentEditorScreen.kt:517 presents the E-posta field, :538 stores `email`, and :572-579 includes it in generated form content. The user launches ACTION_CREATE_DOCUMENT from Save/export at :179-188; DocumentIO.kt:75-95 writes the content to the user-selected URI. No automatic or background transfer of email is shown.",
+        "recommendation": "Declare email data included in user-exported forms in the Play Data Safety form, and retain explicit destination selection.",
+        "is_transferred": true,
+        "user_initiated": true,
+        "is_third_party": false,
+        "prominent_disclosure_status": "EXEMPT",
+        "purpose": "App functionality: populate and export a user-completed form",
+        "linked_to_user": true,
+        "worker_file": "worker_data_safety_part_1.json",
+        "finding_id": "2"
+    },
+    "4": {
+        "psl_constant": "FILES_AND_DOCS",
+        "policy_id": "data_safety_section",
+        "issue_summary": "**User-Initiated Collection**: Disclosure is exempt, but document export must be declared in the Play Store Data Safety form.",
+        "severity": "IMPORTANT",
+        "files_involved": [
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt",
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt",
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt"
+        ],
+        "evidence": "DocumentIO.kt:57-73 reads a selected file locally. HomeScreen.kt:84-97 uses Android's OpenDocument picker for files the user selects. DocumentEditorScreen.kt:179-188 launches ACTION_CREATE_DOCUMENT from the user's Save/export action; DocumentIO.kt:75-95 writes the exported file through ContentResolver.openOutputStream to the selected URI. The destination is user-selected and ambiguous, so the audit classifies it as first party/service provider under the ambiguity rule.",
+        "recommendation": "Declare documents processed by the explicit export flow in the Play Data Safety form and keep the transfer user-triggered.",
+        "is_transferred": true,
+        "user_initiated": true,
+        "is_third_party": false,
+        "prominent_disclosure_status": "EXEMPT",
+        "purpose": "App functionality: open, edit, and export user-selected documents",
+        "linked_to_user": true,
+        "worker_file": "worker_data_safety_part_1.json",
+        "finding_id": "4"
+    }
+}

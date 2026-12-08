@@ -1,0 +1,47 @@
+{
+    "APP_DIR": "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app",
+    "APP_NAME": "app_name",
+    "GOAL_NAME": "data_safety_part_1",
+    "PACKAGE_NAME": "com.example.notebookai",
+    "REPO_ROOT": "/Users/mehmetsa00/.android-studio/skills/play-policy-insights",
+    "TARGET_SDK": 37,
+    "TEMP_DIR": "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/.scratch/play_policy_insights_6d7e43c8-8711-45a7-9859-7f818fda2a75",
+    "data_sources": {
+        "EMAIL": {
+            "description": "A user\u2019s email address.",
+            "findings": [
+                "src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt (Pattern: .email)"
+            ]
+        },
+        "FILES_AND_DOCS": {
+            "description": "A user\u2019s files or documents, or information about their files or documents such as file names.",
+            "findings": [
+                "src/main/java/com/example/notebookia/data/document/DocumentIO.kt (Pattern: application/pdf)",
+                "src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt (Pattern: application/pdf)"
+            ]
+        },
+        "NAME": {
+            "description": "How a user refers to themselves, such as their first or last name, or nickname.",
+            "findings": [
+                "src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt (Pattern: fullName)",
+                "src/main/java/com/example/notebookia/ui/ink/InkNoteStore.kt (Pattern: familyName)"
+            ]
+        },
+        "USER_ACCOUNT": {
+            "description": "Identifiers that relate to an identifiable person. For example, an account ID, account number, or account name.",
+            "findings": [
+                "src/main/java/com/example/notebookia/data/ai/AiCredentialStore.kt (Pattern: credentials)"
+            ]
+        }
+    },
+    "disclosure": [
+        "src/main/java/com/example/notebookia/data/document/DocumentIO.kt (Pattern: share)",
+        "src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt (Pattern: AlertDialog)",
+        "src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt (Pattern: AlertDialog)",
+        "src/main/res/xml/backup_rules.xml (Pattern: share)",
+        "src/main/res/xml/data_extraction_rules.xml (Pattern: share)"
+    ],
+    "found_urls": [],
+    "requested_permissions": {},
+    "semantic_files": {}
+}

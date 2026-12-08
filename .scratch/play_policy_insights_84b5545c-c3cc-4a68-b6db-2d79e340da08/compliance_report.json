@@ -1,0 +1,19 @@
+{
+    "data_safety_mismatches": [],
+    "findings": [],
+    "manual_review": [],
+    "metadata": {
+        "app_id": "com.example.notebookai",
+        "overall_compliance": "Compliant",
+        "scan_date": "2026-11-28T23:20:21.841374"
+    },
+    "suggested_declaration": {
+        "collected_data": [
+            {
+                "data_type": "Files and docs",
+                "linked_to_user": true,
+                "purpose": "App functionality: open, edit, and export user-selected documents, User-requested document opening and export"
+            }
+        ]
+    }
+}

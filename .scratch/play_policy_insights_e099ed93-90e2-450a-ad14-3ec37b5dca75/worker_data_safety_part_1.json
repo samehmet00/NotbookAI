@@ -1,0 +1,61 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "NAME",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+      ],
+      "evidence": "DocumentEditorScreen.kt:683 keeps fullName in the draft, and :790-793 formats it into formContent. The save flow uses ACTION_CREATE_DOCUMENT (:175) and DocumentIO.kt:105-106 writes to the URI selected by the user. No app-controlled network endpoint or background upload is evidenced in these paths, so off-device collection is not established.",
+      "recommendation": "Keep the name in the user-authored document; reassess if the app adds an app-controlled upload path.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local document creation",
+      "linked_to_user": true
+    },
+    {
+      "psl_constant": "AUDIO",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkNoteStore.kt"
+      ],
+      "evidence": "The DocumentEditorScreen.kt 'record' matches are recordUndo methods that retain TextFieldValue editing history (around :708-745). InkNoteStore.kt:62 defines a local Room InkNoteRecord row; the listed record pattern does not represent sound. No audio capture or audio transmission appears at these sources.",
+      "recommendation": "No audio collection is evidenced by these references; reassess if a microphone or audio upload feature is added.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local text editing and note storage; no audio collection evidenced",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "USER_ACCOUNT",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/ai/AiCredentialStore.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/AiConnectionsScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/ShapeRecognizer.kt"
+      ],
+      "evidence": "AiCredentialStore.kt:43 stores provider credentials in noBackupFilesDir; the store encrypts them with AES/GCM and exposes local save, remove, and presence checks. AiConnectionsScreen presents the API key as device-encrypted storage and its call sites only save/check/remove credentials; InkPlaygroundScreen only checks whether one exists. No credential retrieval or network sink is evidenced in those paths. The requested 'uid' pattern has no match in ShapeRecognizer.kt.",
+      "recommendation": "Keep provider credentials encrypted and local; trace the request path and update the Data Safety declaration if a future implementation sends them or other account data to a provider.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local encrypted storage for user-supplied AI provider credentials",
+      "linked_to_user": true
+    }
+  ]
+}

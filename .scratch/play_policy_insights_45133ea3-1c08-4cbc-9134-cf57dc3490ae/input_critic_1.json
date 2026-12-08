@@ -1,0 +1,43 @@
+{
+    "1": {
+        "psl_constant": "FILES_AND_DOCS",
+        "policy_id": "data_safety_section",
+        "issue_summary": "**User-Initiated Collection**: Files are written to a user-selected document destination; this transfer must be declared in the Play Store Data Safety form.",
+        "severity": "IMPORTANT",
+        "files_involved": [
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/HomeScreen.kt",
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+        ],
+        "evidence": "HomeScreen.kt:83-96 opens Android's OpenDocument picker for files the user selects. DocumentEditorScreen.kt:156-165 launches ACTION_CREATE_DOCUMENT only from the user's Save/export action; DocumentIO.kt:75-95 writes the exported document through ContentResolver.openOutputStream(uri, \"w\") to that selected URI. This is a user-triggered transfer to a user-selected document provider, with no explicit app-controlled network endpoint shown. Under the audit's ambiguity rule, classify the provider as first party/service provider.",
+        "recommendation": "Declare document/file export in the Play Data Safety form as user-initiated processing, and keep the save flow clearly tied to the user's explicit action.",
+        "is_transferred": true,
+        "user_initiated": true,
+        "is_third_party": false,
+        "prominent_disclosure_status": "EXEMPT",
+        "purpose": "App functionality: opening, editing, and exporting user-selected documents",
+        "linked_to_user": true,
+        "worker_file": "worker_data_safety_part_1.json",
+        "finding_id": "1"
+    },
+    "3": {
+        "psl_constant": "NAME",
+        "policy_id": "data_safety_section",
+        "issue_summary": "**User-Initiated Collection**: The form's name field is included in an exported document; this user-triggered transfer must be declared in the Play Store Data Safety form.",
+        "severity": "IMPORTANT",
+        "files_involved": [
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt",
+            "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/data/document/DocumentIO.kt"
+        ],
+        "evidence": "DocumentEditorScreen.kt:89-98 includes the entered fullName in the generated form content (\"Ad Soyad: $fullName\"), and :337-350 labels the field \"Ad soyad\". The explicit Save/export flow at :156-165 selects a destination with ACTION_CREATE_DOCUMENT, after which DocumentIO.kt:75-95 writes that content to the selected URI. No automatic or background transfer of the name is shown.",
+        "recommendation": "Declare the name/form data included in exported documents in the Play Data Safety form; keep export user-initiated and destination selection explicit.",
+        "is_transferred": true,
+        "user_initiated": true,
+        "is_third_party": false,
+        "prominent_disclosure_status": "EXEMPT",
+        "purpose": "App functionality: populate and export a user-completed form",
+        "linked_to_user": true,
+        "worker_file": "worker_data_safety_part_1.json",
+        "finding_id": "3"
+    }
+}

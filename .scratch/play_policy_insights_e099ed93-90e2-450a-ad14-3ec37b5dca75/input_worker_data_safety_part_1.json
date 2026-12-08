@@ -1,0 +1,42 @@
+{
+    "APP_DIR": "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app",
+    "APP_NAME": "app_name",
+    "GOAL_NAME": "data_safety_part_1",
+    "PACKAGE_NAME": "com.example.notebookai",
+    "REPO_ROOT": "/Users/mehmetsa00/.android-studio/skills/play-policy-insights",
+    "TARGET_SDK": 37,
+    "TEMP_DIR": "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/.scratch/play_policy_insights_e099ed93-90e2-450a-ad14-3ec37b5dca75",
+    "data_sources": {
+        "AUDIO": {
+            "description": "A user\u2019s voice such as a voicemail or a sound recording.",
+            "findings": [
+                "src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt (Pattern: record)",
+                "src/main/java/com/example/notebookia/ui/ink/InkNoteStore.kt (Pattern: record)"
+            ]
+        },
+        "NAME": {
+            "description": "How a user refers to themselves, such as their first or last name, or nickname.",
+            "findings": [
+                "src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt (Pattern: fullName)",
+                "src/main/java/com/example/notebookia/ui/ink/InkNoteStore.kt (Pattern: familyName)"
+            ]
+        },
+        "USER_ACCOUNT": {
+            "description": "Identifiers that relate to an identifiable person. For example, an account ID, account number, or account name.",
+            "findings": [
+                "src/main/java/com/example/notebookia/data/ai/AiCredentialStore.kt (Pattern: credentials)",
+                "src/main/java/com/example/notebookia/ui/ink/ShapeRecognizer.kt (Pattern: uid)"
+            ]
+        }
+    },
+    "disclosure": [
+        "src/main/java/com/example/notebookia/data/document/DocumentIO.kt (Pattern: share)",
+        "src/main/java/com/example/notebookia/ui/DocumentEditorScreen.kt (Pattern: AlertDialog)",
+        "src/main/java/com/example/notebookia/ui/ink/InkPlaygroundScreen.kt (Pattern: AlertDialog)",
+        "src/main/res/xml/backup_rules.xml (Pattern: share)",
+        "src/main/res/xml/data_extraction_rules.xml (Pattern: share)"
+    ],
+    "found_urls": [],
+    "requested_permissions": {},
+    "semantic_files": {}
+}

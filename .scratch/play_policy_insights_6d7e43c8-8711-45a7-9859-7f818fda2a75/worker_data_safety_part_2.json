@@ -1,0 +1,45 @@
+{
+  "domain": "Data Safety and Privacy",
+  "findings": [
+    {
+      "psl_constant": "USER_ACCOUNT",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/ShapeRecognizer.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/AndroidManifest.xml",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/build.gradle.kts",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/gradle/libs.versions.toml"
+      ],
+      "evidence": "ShapeRecognizer performs geometric operations over Ink stroke coordinates and emits canvas shapes; no account identifier is read or transmitted. The Manifest declares no INTERNET permission, and the inspected build catalog contains no analytics, advertising, or crash-reporting SDK.",
+      "recommendation": "No USER_ACCOUNT collection was identified in this evidence. Recheck this assessment if account sign-in or network-backed services are added.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local shape recognition for app functionality",
+      "linked_to_user": false
+    },
+    {
+      "psl_constant": "AUDIO",
+      "policy_id": "data_safety_section",
+      "issue_summary": "Data Safety Compliant (Local-Only)",
+      "severity": "SUGGESTION",
+      "files_involved": [
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/java/com/example/notebookia/ui/ink/InkNoteStore.kt",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/src/main/AndroidManifest.xml",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/app/build.gradle.kts",
+        "/Users/mehmetsa00/AndroidStudioProjects/NotebookIA/gradle/libs.versions.toml"
+      ],
+      "evidence": "InkNoteStore persists editable pen stroke coordinates, brush metadata, shapes, and layers in the app-local Room database. It does not access a microphone, capture voice, or persist audio. The Manifest declares no microphone or INTERNET permission.",
+      "recommendation": "No AUDIO collection was identified in this evidence. If voice capture is added later, add a prominent disclosure and review the Play Data Safety declaration before release.",
+      "is_transferred": false,
+      "user_initiated": false,
+      "is_third_party": false,
+      "prominent_disclosure_status": "EXEMPT",
+      "purpose": "Local-only editable drawing persistence; no audio processing",
+      "linked_to_user": false
+    }
+  ]
+}

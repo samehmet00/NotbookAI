@@ -32,6 +32,8 @@ private data object PrivacyPolicyRoute : NavKey
 @Serializable
 private data object AccountRoute : NavKey
 @Serializable
+private data object SettingsRoute : NavKey
+@Serializable
 private data object AiSettingsRoute : NavKey
 @Serializable
 private data class EditorRoute(
@@ -55,11 +57,13 @@ fun NotebookApp() {
     val accountManager = remember(context) { GoogleHesapYoneticisi(context.applicationContext) }
     val cloudSync = remember(context) { NotBulutSenkronizasyonu(context.applicationContext) }
     val scope = rememberCoroutineScope()
+    var accountInfo by remember(accountManager) { mutableStateOf(accountManager.aktifHesap()) }
     var recentPdfs by remember { mutableStateOf(emptyList<RecentPdf>()) }
     var savedNotes by remember { mutableStateOf(emptyList<InkNoteSummary>()) }
     LaunchedEffect(recentStore) { recentPdfs = recentStore.load() }
     LaunchedEffect(noteStore, accountManager, cloudSync) {
-        if (accountManager.aktifHesap() != null) {
+        accountInfo = accountManager.aktifHesap()
+        if (accountInfo != null) {
             runCatching { cloudSync.tumNotlariEslestir(noteStore) }
         }
         savedNotes = noteStore.listNotes()
@@ -102,7 +106,8 @@ fun NotebookApp() {
                     AnaSayfa(
                         recentPdfs = recentPdfs,
                         savedNotes = savedNotes,
-                        onCreateDocument = { template, documentDateMillis ->
+                        account = accountInfo,
+                        onCreateDocument = { template ->
                             backStack.add(
                                 EditorRoute(
                                     sessionId = UUID.randomUUID().toString(),
@@ -110,7 +115,7 @@ fun NotebookApp() {
                                     paperStyleName = PaperStyle.BLANK.name,
                                     documentUri = null,
                                     startInTextMode = false,
-                                    documentDateMillis = documentDateMillis,
+                                    documentDateMillis = System.currentTimeMillis(),
                                 ),
                             )
                         },
@@ -171,6 +176,7 @@ fun NotebookApp() {
                         onOpenPrivacyPolicy = { backStack.add(PrivacyPolicyRoute) },
                         onOpenAccount = { backStack.add(AccountRoute) },
                         onOpenAiSettings = { backStack.add(AiSettingsRoute) },
+                        onOpenSettings = { backStack.add(SettingsRoute) },
                     )
                 }
                 is EditorRoute -> NavEntry(key) {
@@ -213,6 +219,15 @@ fun NotebookApp() {
                         onBack = { backStack.removeLastOrNull() },
                         onOpenAiSettings = { backStack.add(AiSettingsRoute) },
                         onNotesChanged = { scope.launch { savedNotes = noteStore.listNotes() } },
+                        onAccountChanged = { accountInfo = it },
+                    )
+                }
+                is SettingsRoute -> NavEntry(key) {
+                    UygulamaAyarlarEkrani(
+                        onBack = { backStack.removeLastOrNull() },
+                        onOpenAccount = { backStack.add(AccountRoute) },
+                        onOpenAiSettings = { backStack.add(AiSettingsRoute) },
+                        onOpenPrivacy = { backStack.add(PrivacyPolicyRoute) },
                     )
                 }
                 is AiSettingsRoute -> NavEntry(key) {
