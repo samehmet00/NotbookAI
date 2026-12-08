@@ -29,6 +29,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -42,6 +45,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -95,6 +99,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -127,6 +132,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputEventHandler
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -155,6 +161,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.withSave
 import androidx.ink.authoring.compose.InProgressStrokes
 import androidx.ink.brush.Brush
+import androidx.ink.brush.InputToolType
 import androidx.ink.brush.StockBrushes
 import androidx.ink.brush.TextureBitmapStore
 import androidx.ink.brush.compose.composeColor
@@ -179,9 +186,19 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 private enum class TextRibbonTab { HOME, INSERT, REVIEW }
-private const val SMART_SHAPE_HOLD_MS = 1_100L
+private const val SMART_SHAPE_HOLD_MS = 500L
 private const val MAX_HISTORY_SIZE = 60
 private val sharedTextureStore = TextureBitmapStore { null }
+
+/** Sayfa arka planı, kuru çizimler ve canlı kalem katmanının ortak sabit çerçevesi. */
+@Composable
+private fun PageStage(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(modifier = modifier.clipToBounds(), content = content)
+}
+
 private data class WordTextHistoryEntry(
     val value: TextFieldValue,
     val objects: List<WordDocumentObject>,
@@ -316,6 +333,7 @@ internal fun CizimVeBelgeEkrani(
     var canvasTextDraft by remember { mutableStateOf("") }
     // Multi-page PDF state
     var pdfPageBitmap by remember(sessionId) { mutableStateOf<Bitmap?>(null) }
+    val pdfPageBitmapCache = remember(sessionId) { linkedMapOf<Pair<String, Int>, Bitmap>() }
     var currentPageIndex by rememberSaveable(sessionId) { mutableIntStateOf(0) }
     var pdfPageCount by rememberSaveable(sessionId) { mutableIntStateOf(1) }
     var blankPageCount by rememberSaveable(sessionId) { mutableIntStateOf(1) }
@@ -328,6 +346,13 @@ internal fun CizimVeBelgeEkrani(
     var activeLayerId by rememberSaveable(sessionId) { mutableIntStateOf(1) }
     // Dock & flyout state (always open by default; collapsed only via bottom-left chevron)
     var isRailVisible by rememberSaveable(sessionId) { mutableStateOf(true) }
+    var isFocusMode by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var allowFingerDrawing by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var isPageFlipping by remember { mutableStateOf(false) }
+    var pageFlipDirection by remember { mutableIntStateOf(1) }
+    val pageFlipRotation = remember { Animatable(0f) }
+    var suppressCurrentInkGesture by remember { mutableStateOf(false) }
+    var rejectTouchInkUntilGestureEnd by remember { mutableStateOf(false) }
     var activeFlyout by remember { mutableStateOf(FlyoutPanel.NONE) }
     // Local AI entry point
     var showAiAssistant by rememberSaveable(sessionId) { mutableStateOf(false) }
@@ -451,7 +476,45 @@ internal fun CizimVeBelgeEkrani(
     fun markEdited() {
         editRevision++
     }
-    suspend fun persistNote(revision: Int): Boolean {
+    fun elementsForPersistence(): List<CanvasElement> {
+        val activeText = editingTextElement
+        val savedElements = elements
+            .filterNot { activeText != null && it.id == activeText.id }
+            .toMutableList()
+        if (canvasTextDraft.isNotBlank()) {
+            if (activeText != null) {
+                savedElements += activeText.copy(
+                    text = canvasTextDraft,
+                    color = selectedColor.color,
+                    fontSize = with(density) { textFontSize.sp.toPx() },
+                    isBold = textBold,
+                    isItalic = textItalic,
+                    hasBackground = textHasBackground,
+                    maxWidth = textMaxWidth,
+                    maxHeight = textMaxHeight,
+                )
+            } else {
+                pendingNewTextPos?.let { position ->
+                    savedElements += CanvasElement.Text(
+                        id = "draft:${UUID.nameUUIDFromBytes(noteId.toByteArray())}",
+                        layerId = activeLayerId,
+                        position = position,
+                        text = canvasTextDraft,
+                        color = selectedColor.color,
+                        fontSize = with(density) { textFontSize.sp.toPx() },
+                        isBold = textBold,
+                        isItalic = textItalic,
+                        hasBackground = textHasBackground,
+                        maxWidth = textMaxWidth,
+                        maxHeight = textMaxHeight,
+                        pageIndex = currentPageIndex,
+                    )
+                }
+            }
+        }
+        return savedElements
+    }
+    suspend fun persistNote(revision: Int, showSuccessNotice: Boolean = true): Boolean {
         if (isSavingNote) return false
         isSavingNote = true
         return try {
@@ -489,7 +552,7 @@ internal fun CizimVeBelgeEkrani(
                     id = noteId,
                     title = noteTitle,
                     paperStyle = paperStyle,
-                    elements = elements.toList(),
+                    elements = elementsForPersistence(),
                     layers = layers.toList(),
                     activeLayerId = activeLayerId,
                     noteText = persistedText,
@@ -510,7 +573,7 @@ internal fun CizimVeBelgeEkrani(
             savedRevision = revision
             if (editRevision == revision) noteTitle = summary.title
             onNoteSaved(summary)
-            statusNotice = "Çalışma kaydedildi"
+            if (showSuccessNotice) statusNotice = "Çalışma kaydedildi"
             true
         } catch (error: Exception) {
             statusNotice = error.message?.take(100) ?: "Not kaydedilemedi"
@@ -878,19 +941,45 @@ internal fun CizimVeBelgeEkrani(
             pdfPageBitmap = null
             pdfPageCount = 1
         } else {
-            val renderedPage = runCatching {
-                renderPdfPage(context.applicationContext, uri, currentPageIndex)
+            val pageCacheKey = uri.toString() to currentPageIndex
+            val cached = pdfPageBitmapCache[pageCacheKey]
+            val renderedPage = if (cached != null) {
+                Result.success(cached to pdfPageCount)
+            } else {
+                runCatching { renderPdfPage(context.applicationContext, uri, currentPageIndex) }
             }
             renderedPage.onSuccess { (bitmap, count) ->
                 pdfPageCount = count.coerceAtLeast(1)
                 if (currentPageIndex >= pdfPageCount) {
                     currentPageIndex = pdfPageCount - 1
                 } else {
+                        pdfPageBitmapCache.remove(pageCacheKey)
+                    pdfPageBitmapCache[pageCacheKey] = bitmap
+                    while (pdfPageBitmapCache.size > 3) {
+                        val oldestPage = pdfPageBitmapCache.keys.firstOrNull() ?: break
+                        pdfPageBitmapCache.remove(oldestPage)
+                    }
                     pdfPageBitmap = bitmap
                 }
             }.onFailure {
                 pdfPageBitmap = null
                 statusNotice = "PDF sayfası açılamadı"
+            }
+            if (renderedPage.isSuccess) {
+                val pageCount = pdfPageCount
+                for (adjacentPage in listOf(currentPageIndex - 1, currentPageIndex + 1)) {
+                    if (adjacentPage !in 0 until pageCount) continue
+                    val adjacentKey = uri.toString() to adjacentPage
+                    if (adjacentKey in pdfPageBitmapCache) continue
+                    val preloaded = runCatching {
+                        renderPdfPage(context.applicationContext, uri, adjacentPage)
+                    }.getOrNull() ?: continue
+                    pdfPageBitmapCache[adjacentKey] = preloaded.first
+                    while (pdfPageBitmapCache.size > 3) {
+                        val oldestPage = pdfPageBitmapCache.keys.firstOrNull() ?: break
+                        pdfPageBitmapCache.remove(oldestPage)
+                    }
+                }
             }
         }
     }
@@ -918,6 +1007,12 @@ internal fun CizimVeBelgeEkrani(
         if (statusNotice != null) {
             delay(1_800L)
             statusNotice = null
+        }
+    }
+    LaunchedEffect(isPageFlipping) {
+        if (!isPageFlipping) {
+            suppressCurrentInkGesture = false
+            rejectTouchInkUntilGestureEnd = false
         }
     }
     // Synchronous wet-to-dry cleanup so there is zero flicker on handoff
@@ -1004,6 +1099,22 @@ internal fun CizimVeBelgeEkrani(
         textMaxHeight = null
         canvasTextDraft = ""
         focusManager.clearFocus()
+    }
+    // Not editlerini son değişiklikten bir saniye sonra sessizce yerel veritabanına yaz.
+    // noteStore.save arka plan dispatcher'ında çalışır; onNoteSaved mevcut bulut eşitlemesini tetikler.
+    LaunchedEffect(
+        noteLoaded,
+        editRevision,
+        savedRevision,
+        isSavingNote,
+        pendingNewTextPos,
+        editingTextElement,
+    ) {
+        if (!noteLoaded || editRevision == savedRevision || isSavingNote) return@LaunchedEffect
+        delay(1_000)
+        if (editRevision != savedRevision && !isSavingNote) {
+            coroutineScope.launch { persistNote(editRevision, showSuccessNotice = false) }
+        }
     }
     LaunchedEffect(
         noteLoaded,
@@ -1331,13 +1442,71 @@ internal fun CizimVeBelgeEkrani(
     }
     fun goToEditorPage(pageIndex: Int) {
         val target = pageIndex.coerceIn(0, editorPageCount - 1)
-        if (wordStyle.isDocumentMode) {
-            val offset = wordPageStartOffsets.getOrElse(target) { docTextFieldValue.text.length }
-            docTextFieldValue = docTextFieldValue.copy(selection = TextRange(offset))
-            shouldFocusDocumentText = true
-            coroutineScope.launch { runCatching { docFocusRequester.requestFocus() } }
-        } else {
-            currentPageIndex = target
+        if (target == currentPageIndex) return
+        if (pendingNewTextPos != null || editingTextElement != null) commitActiveText()
+        fun changePage() {
+            if (wordStyle.isDocumentMode) {
+                val offset = wordPageStartOffsets.getOrElse(target) { docTextFieldValue.text.length }
+                docTextFieldValue = docTextFieldValue.copy(selection = TextRange(offset))
+                shouldFocusDocumentText = true
+                coroutineScope.launch { runCatching { docFocusRequester.requestFocus() } }
+            } else {
+                currentPageIndex = target
+            }
+        }
+        if (isPageFlipping) return
+        if (!isFocusMode || wordStyle.isDocumentMode) {
+            changePage()
+            return
+        }
+        val direction = if (target > currentPageIndex) 1 else -1
+        pageFlipDirection = direction
+        coroutineScope.launch {
+            isPageFlipping = true
+            pageFlipRotation.snapTo(0f)
+            pageFlipRotation.animateTo(
+                targetValue = direction * 88f,
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+            )
+            if (isPdfDocument) {
+                val uri = effectiveDocumentUri
+                if (uri != null) {
+                    val pageCacheKey = uri.toString() to target
+                    val cachedPage = pdfPageBitmapCache[pageCacheKey]
+                    val pageResult = if (cachedPage != null) {
+                        cachedPage to pdfPageCount
+                    } else {
+                        runCatching { renderPdfPage(context.applicationContext, uri, target) }
+                            .getOrElse {
+                                statusNotice = "PDF sayfası açılamadı"
+                                null
+                            }
+                    }
+                    if (pageResult != null) {
+                        val (bitmap, count) = pageResult
+                        pdfPageBitmapCache[pageCacheKey] = bitmap
+                        while (pdfPageBitmapCache.size > 3) {
+                            val oldestPage = pdfPageBitmapCache.keys.firstOrNull() ?: break
+                            pdfPageBitmapCache.remove(oldestPage)
+                        }
+                        pdfPageCount = count.coerceAtLeast(1)
+                        pdfPageBitmap = bitmap
+                    } else {
+                        pageFlipRotation.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(180, easing = FastOutSlowInEasing),
+                        )
+                        isPageFlipping = false
+                        return@launch
+                    }
+                }
+            }
+            changePage()
+            pageFlipRotation.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(250, easing = FastOutSlowInEasing),
+            )
+            isPageFlipping = false
         }
     }
     fun addEditorPage() {
@@ -1523,6 +1692,7 @@ internal fun CizimVeBelgeEkrani(
                     }
                 } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
                     when {
+                        isFocusMode -> { isFocusMode = false; true }
                         showFindReplace -> { showFindReplace = false; findQuery = ""; true }
                         activeFlyout != FlyoutPanel.NONE -> { activeFlyout = FlyoutPanel.NONE; true }
                         showWordImportInfo -> { showWordImportInfo = false; true }
@@ -1531,7 +1701,7 @@ internal fun CizimVeBelgeEkrani(
                 } else false
             },
     ) {
-        if (wordStyle.isDocumentMode) {
+        if (wordStyle.isDocumentMode && !isFocusMode) {
             WordRibbonBar(
                 isDirty = editRevision != savedRevision,
                 isSaving = isSavingNote,
@@ -1821,12 +1991,165 @@ internal fun CizimVeBelgeEkrani(
                     )
                 }
             }
-            fun pageScreenToWorld(screenPos: Offset): Offset =
-                KalemVeKoordinat.screenToWorld(
-                    screenPoint = screenPos,
-                    scale = canvasScale,
-                    screenOrigin = Offset(effectiveOffsetX, effectiveOffsetY),
-                )
+            val isPdfPageStage = pdfPageImage != null && !wordStyle.isDocumentMode
+            val pageStageWorldToScreenMatrix = remember(canvasScale, isPdfPageStage) {
+                AndroidMatrix().apply {
+                    setValues(
+                        floatArrayOf(
+                            canvasScale, 0f, 0f,
+                            0f, canvasScale, 0f,
+                            0f, 0f, 1f,
+                        ),
+                    )
+                }
+            }
+            val drawingWorldToScreenMatrix = if (isPdfPageStage) {
+                pageStageWorldToScreenMatrix
+            } else {
+                docWorldToScreenAndroidMatrix
+            }
+            val drawingOffsetX = if (isPdfPageStage) 0f else effectiveOffsetX
+            val drawingOffsetY = if (isPdfPageStage) 0f else effectiveOffsetY
+            val drawingClipBounds = if (isPdfPageStage) {
+                Rect(0f, 0f, pdfScreenBounds.width, pdfScreenBounds.height)
+            } else {
+                screenPageClipBounds
+            }
+            val pageFlipCameraDistance = maxOf(viewportWidthPx, viewportHeightPx) * 4f
+            val pageFlipMaxShadow = with(density) { 24.dp.toPx() }
+            val pageStageModifier = if (isPdfPageStage) {
+                Modifier
+                    .offset {
+                        IntOffset(pdfScreenBounds.left.roundToInt(), pdfScreenBounds.top.roundToInt())
+                    }
+                    .size(
+                        width = with(density) { pdfScreenBounds.width.coerceAtLeast(1f).toDp() },
+                        height = with(density) { pdfScreenBounds.height.coerceAtLeast(1f).toDp() },
+                    )
+                    .graphicsLayer {
+                        val angle = if (isFocusMode) pageFlipRotation.value else 0f
+                        rotationY = angle
+                        cameraDistance = pageFlipCameraDistance
+                        shadowElevation = pageFlipMaxShadow * (abs(angle) / 90f)
+                        transformOrigin = TransformOrigin(
+                            pivotFractionX = if (pageFlipDirection > 0) 0f else 1f,
+                            pivotFractionY = 0.5f,
+                        )
+                    }
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val angle = if (isFocusMode) pageFlipRotation.value else 0f
+                        rotationY = angle
+                        cameraDistance = pageFlipCameraDistance
+                        shadowElevation = pageFlipMaxShadow * (abs(angle) / 90f)
+                        transformOrigin = TransformOrigin(
+                            pivotFractionX = if (pageFlipDirection > 0) 0f else 1f,
+                            pivotFractionY = 0.5f,
+                        )
+                    }
+            }
+            val pageStageGestureModifier = pageStageModifier.pointerInput(
+                inkEnabled,
+                allowFingerDrawing,
+                isPageFlipping,
+                isFocusMode,
+                currentPageIndex,
+                editorPageCount,
+            ) {
+                awaitEachGesture {
+                    val firstDown = awaitFirstDown(
+                        pass = PointerEventPass.Initial,
+                        requireUnconsumed = false,
+                    )
+                    var maxTouchPointers = if (firstDown.type == PointerType.Touch) 1 else 0
+                    var gestureHadStylus = firstDown.type == PointerType.Stylus ||
+                        firstDown.type == PointerType.Eraser
+                    val edgeWidthPx = with(density) { 24.dp.toPx() }
+                    val swipeThresholdPx = with(density) { 64.dp.toPx() }
+                    val startedAtPageEdge = isFocusMode && firstDown.type == PointerType.Touch &&
+                        (firstDown.position.x <= edgeWidthPx || firstDown.position.x >= size.width - edgeWidthPx)
+                    var edgeSwipeTriggered = false
+                    var suppressGesture = isPageFlipping || (
+                        inkEnabled && !allowFingerDrawing && !gestureHadStylus && !startedAtPageEdge
+                    )
+                    var pointersRemain: Boolean
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val pressed = event.changes.filter { it.pressed }
+                        val touchCount = pressed.count { it.type == PointerType.Touch }
+                        val stylusIsDown = pressed.any {
+                            it.type == PointerType.Stylus || it.type == PointerType.Eraser
+                        }
+                        gestureHadStylus = gestureHadStylus || stylusIsDown
+                        maxTouchPointers = maxOf(maxTouchPointers, touchCount)
+
+                        if (startedAtPageEdge && !edgeSwipeTriggered && !gestureHadStylus) {
+                            val delta = event.changes.firstOrNull { it.id == firstDown.id }
+                                ?.position?.minus(firstDown.position)
+                            if (delta != null && abs(delta.x) >= swipeThresholdPx && abs(delta.x) > abs(delta.y)) {
+                                edgeSwipeTriggered = true
+                                suppressGesture = true
+                                suppressCurrentInkGesture = true
+                                event.changes.forEach { it.consume() }
+                                val targetPage = currentPageIndex + if (delta.x < 0f) 1 else -1
+                                if (targetPage in 0 until editorPageCount) goToEditorPage(targetPage)
+                            }
+                        }
+
+                        if (isPageFlipping || (inkEnabled && !allowFingerDrawing && !gestureHadStylus)) {
+                            suppressGesture = true
+                        }
+                        if (inkEnabled && stylusIsDown && touchCount > 0) {
+                            // Stylus girişini koru, aynı anda eklenen avuç/parmak temasını iptal et.
+                            rejectTouchInkUntilGestureEnd = true
+                            if (!isPageFlipping) {
+                                suppressGesture = false
+                                suppressCurrentInkGesture = false
+                            }
+                            event.changes
+                                .filter { it.type == PointerType.Touch }
+                                .forEach { it.consume() }
+                        }
+                        if ((touchCount >= 2 && !gestureHadStylus) || suppressGesture) {
+                            suppressCurrentInkGesture = true
+                            event.changes.forEach { it.consume() }
+                        }
+                        pointersRemain = event.changes.any { it.pressed }
+                    } while (pointersRemain)
+
+                    if (startedAtPageEdge && !edgeSwipeTriggered && !gestureHadStylus && maxTouchPointers == 1) {
+                        val targetPage = currentPageIndex + if (firstDown.position.x >= size.width / 2f) 1 else -1
+                        suppressCurrentInkGesture = true
+                        if (targetPage in 0 until editorPageCount) {
+                            goToEditorPage(targetPage)
+                        }
+                    }
+                    if (!gestureHadStylus) {
+                        when (maxTouchPointers) {
+                            2 -> performUndo()
+                            3 -> performRedo()
+                        }
+                    }
+                    // InProgressStrokes processes the final up in the main pass; clear the guard
+                    // on the next frame so a cancelled palm/multi-touch path cannot be committed.
+                    coroutineScope.launch {
+                        withFrameNanos { }
+                        suppressCurrentInkGesture = false
+                        rejectTouchInkUntilGestureEnd = false
+                    }
+                }
+            }
+            fun pageScreenToWorld(screenPos: Offset): Offset {
+                val screenPageBounds = when {
+                    wordStyle.isDocumentMode -> documentScreenBounds
+                    isPdfPageStage -> pdfScreenBounds
+                    else -> Rect(0f, 0f, viewportWidthPx, viewportHeightPx)
+                }
+                val normalizedPoint = KalemVeKoordinat.screenToNormalized(screenPos, screenPageBounds)
+                return KalemVeKoordinat.normalizedToWorld(normalizedPoint, pageWorldBounds)
+            }
             // 0. Centered Word A4 Page (when in Document Mode)
             if (wordStyle.isDocumentMode) {
                 val wordTextColor = effectiveWordTextColor(wordStyle, paperStyle)
@@ -2010,19 +2333,21 @@ internal fun CizimVeBelgeEkrani(
                 pageElements + pendingStrokes.filterNot { it.id in ids || it.pageIndex != currentPageIndex }
             }
         }
+        // PDF arka planı ve tüm içerik katmanları aynı yerel sayfa kutusunu kullanır.
+        PageStage(modifier = pageStageGestureModifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val nativeCanvas = drawContext.canvas.nativeCanvas
             if (!wordStyle.isDocumentMode) {
                 if (pdfPageImage == null) {
                     withTransform({
-                        translate(left = effectiveOffsetX, top = effectiveOffsetY)
+                        translate(left = drawingOffsetX, top = drawingOffsetY)
                         scale(scaleX = canvasScale, scaleY = canvasScale, pivot = Offset.Zero)
                     }) {
                         drawPaperPattern(
                             style = paperStyle,
                             canvasScale = canvasScale,
-                            offsetX = effectiveOffsetX,
-                            offsetY = effectiveOffsetY,
+                            offsetX = drawingOffsetX,
+                            offsetY = drawingOffsetY,
                             viewportSize = size,
                         )
                     }
@@ -2039,7 +2364,7 @@ internal fun CizimVeBelgeEkrani(
                             AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG,
                         )
                         nativeCanvas.withSave {
-                            concat(docWorldToScreenAndroidMatrix)
+                            concat(drawingWorldToScreenMatrix)
                             drawBitmap(pdfBitmap, null, pdfDestination, pdfPaint)
                         }
                     }
@@ -2048,10 +2373,10 @@ internal fun CizimVeBelgeEkrani(
             val layerBounds = drawContext.size.toRect()
             val drawingSaveCount = nativeCanvas.save()
             nativeCanvas.clipRect(
-                screenPageClipBounds.left,
-                screenPageClipBounds.top,
-                screenPageClipBounds.right,
-                screenPageClipBounds.bottom,
+                drawingClipBounds.left,
+                drawingClipBounds.top,
+                drawingClipBounds.right,
+                drawingClipBounds.bottom,
             )
             elementsToDraw.forEach { element ->
                 if (element.layerId !in visibleLayerIds) return@forEach
@@ -2064,20 +2389,20 @@ internal fun CizimVeBelgeEkrani(
                         }
                         drawContext.canvas.withSaveLayer(layerBounds, paint) {
                             nativeCanvas.withSave {
-                                clipOutEraseMasks(element.eraseMasks, docWorldToScreenAndroidMatrix)
+                                clipOutEraseMasks(element.eraseMasks, drawingWorldToScreenMatrix)
                                 renderer.draw(
                                     canvas = this,
                                     stroke = element.stroke,
-                                    strokeToScreenTransform = docWorldToScreenAndroidMatrix,
+                                    strokeToScreenTransform = drawingWorldToScreenMatrix,
                                 )
                             }
                         }
                     }
                     is CanvasElement.Shape -> {
                         nativeCanvas.withSave {
-                            clipOutEraseMasks(element.eraseMasks, docWorldToScreenAndroidMatrix)
+                            clipOutEraseMasks(element.eraseMasks, drawingWorldToScreenMatrix)
                             withTransform({
-                                translate(left = effectiveOffsetX, top = effectiveOffsetY)
+                                translate(left = drawingOffsetX, top = drawingOffsetY)
                                 scale(scaleX = canvasScale, scaleY = canvasScale, pivot = Offset.Zero)
                             }) {
                                 drawVectorShape(element)
@@ -2086,7 +2411,7 @@ internal fun CizimVeBelgeEkrani(
                     }
                     is CanvasElement.Text -> {
                         withTransform({
-                            translate(left = effectiveOffsetX, top = effectiveOffsetY)
+                            translate(left = drawingOffsetX, top = drawingOffsetY)
                             scale(scaleX = canvasScale, scaleY = canvasScale, pivot = Offset.Zero)
                         }) {
                             drawTextElement(
@@ -2103,7 +2428,7 @@ internal fun CizimVeBelgeEkrani(
             nativeCanvas.restoreToCount(drawingSaveCount)
             shapePreview?.let { preview ->
                 withTransform({
-                    translate(left = effectiveOffsetX, top = effectiveOffsetY)
+                    translate(left = drawingOffsetX, top = drawingOffsetY)
                     scale(scaleX = canvasScale, scaleY = canvasScale, pivot = Offset.Zero)
                 }) {
                     drawVectorShape(preview)
@@ -2112,22 +2437,7 @@ internal fun CizimVeBelgeEkrani(
         }
         // 2. Wet ink layer mounted ONLY while an ink brush is active so SurfaceView never interferes with Word typing/scrolling
         if (inkEnabled) {
-            val isPdfPageInkFrame = pdfPageImage != null && !wordStyle.isDocumentMode
-            val inkFrameModifier = if (isPdfPageInkFrame) {
-                Modifier
-                    .fillMaxSize()
-                    .clipToBounds()
-                    .pointerInput(pdfScreenBounds) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(
-                                pass = PointerEventPass.Initial,
-                                requireUnconsumed = false,
-                            )
-                            // Gri çalışma alanındaki dokunuşu Ink katmanına aktarma.
-                            if (!pdfScreenBounds.contains(down.position)) down.consume()
-                        }
-                    }
-            } else {
+            val inkFrameModifier = if (wordStyle.isDocumentMode) {
                 Modifier
                     .offset {
                         IntOffset(
@@ -2140,33 +2450,30 @@ internal fun CizimVeBelgeEkrani(
                         height = with(density) { screenPageClipBounds.height.coerceAtLeast(1f).toDp() },
                     )
                     .clipToBounds()
+            } else {
+                Modifier.fillMaxSize().clipToBounds()
             }
             Box(
                 modifier = inkFrameModifier,
             ) {
+                val inkLocalScreenPageBounds = when {
+                    wordStyle.isDocumentMode -> Rect(
+                        documentScreenBounds.left - screenPageClipBounds.left,
+                        documentScreenBounds.top - screenPageClipBounds.top,
+                        documentScreenBounds.right - screenPageClipBounds.left,
+                        documentScreenBounds.bottom - screenPageClipBounds.top,
+                    )
+                    isPdfPageStage -> Rect(0f, 0f, pdfScreenBounds.width, pdfScreenBounds.height)
+                    else -> Rect(0f, 0f, viewportWidthPx, viewportHeightPx)
+                }
                 InProgressStrokes(
                     defaultBrush = activeBrush,
                     nextBrush = { latestBrush },
-                    pointerEventToWorldTransform = if (isPdfPageInkFrame && pdfPageImage != null) {
-                        KalemVeKoordinat.inverseCameraMatrix(docWorldToScreenAndroidMatrix)
-                    } else {
-                        KalemVeKoordinat.pointerToWorldMatrix(
-                            scale = canvasScale,
-                            screenOrigin = Offset(effectiveOffsetX, effectiveOffsetY),
-                            localScreenOrigin = Offset(screenPageClipBounds.left, screenPageClipBounds.top),
-                        )
-                    },
-                    maskPath = if (isPdfPageInkFrame) {
-                        remember(pdfScreenBounds, viewportWidthPx, viewportHeightPx) {
-                            val workspacePath = Path().apply {
-                                addRect(Rect(0f, 0f, viewportWidthPx, viewportHeightPx))
-                            }
-                            val pagePath = Path().apply { addRect(pdfScreenBounds) }
-                            workspacePath - pagePath
-                        }
-                    } else {
-                        null
-                    },
+                    pointerEventToWorldTransform = KalemVeKoordinat.normalizedPointerMatrix(
+                        pageWorldBounds = pageWorldBounds,
+                        screenPageBounds = inkLocalScreenPageBounds,
+                    ),
+                    maskPath = null,
                     textureBitmapStore = sharedTextureStore,
                     onStrokesFinished = { completedStrokes ->
                         val targetLayerId = latestActiveLayerId
@@ -2174,7 +2481,14 @@ internal fun CizimVeBelgeEkrani(
                         val shouldCorrect = latestSmartShape && smartShapeDwellArmed
                         smartShapeDwellArmed = false
                         smartShapePreview = null
-                        val newElements = completedStrokes.map { stroke ->
+                        if (suppressCurrentInkGesture) return@InProgressStrokes
+                        val acceptedStrokes = if (rejectTouchInkUntilGestureEnd) {
+                            completedStrokes.filter { it.inputs.getToolType() != InputToolType.TOUCH }
+                        } else {
+                            completedStrokes
+                        }
+                        if (acceptedStrokes.isEmpty()) return@InProgressStrokes
+                        val newElements = acceptedStrokes.map { stroke ->
                             val inkElement = CanvasElement.Ink(
                                 id = UUID.randomUUID().toString(),
                                 layerId = targetLayerId,
@@ -2192,12 +2506,13 @@ internal fun CizimVeBelgeEkrani(
         Canvas(modifier = Modifier.fillMaxSize()) {
             smartShapePreview?.let { preview ->
                 withTransform({
-                    translate(left = effectiveOffsetX, top = effectiveOffsetY)
+                    translate(left = drawingOffsetX, top = drawingOffsetY)
                     scale(scaleX = canvasScale, scaleY = canvasScale, pivot = Offset.Zero)
                 }) {
                     drawVectorShape(preview)
                 }
             }
+        }
         }
         // 3. Non-ink gesture overlay (Pan/Zoom, Eyedropper, Text, Eraser, Shapes) OR pass-through dismiss detector
         if (selectedTool == DrawingTool.PAN) {
@@ -2229,6 +2544,9 @@ internal fun CizimVeBelgeEkrani(
                     .fillMaxSize()
                     .pointerInput(selectedTool, canvasScale, effectiveOffsetX, effectiveOffsetY, elements, layers.toList(), currentPageIndex) {
                         detectTapGestures { screenPosition ->
+                            if (isPdfPageStage && !pdfScreenBounds.contains(screenPosition)) {
+                                return@detectTapGestures
+                            }
                             val picked = sampleColorAtWorld(
                                 worldPoint = pageScreenToWorld(screenPosition),
                                 elements = latestElements,
@@ -2263,6 +2581,9 @@ internal fun CizimVeBelgeEkrani(
                         placingFloatingTextBox,
                     ) {
                         detectTapGestures { screenPos ->
+                            if (isPdfPageStage && !pdfScreenBounds.contains(screenPos)) {
+                                return@detectTapGestures
+                            }
                             if (pendingNewTextPos != null || editingTextElement != null) commitActiveText()
                             activeFlyout = FlyoutPanel.NONE
                             val worldPos = pageScreenToWorld(screenPos)
@@ -2414,6 +2735,10 @@ internal fun CizimVeBelgeEkrani(
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val down = event.changes.firstOrNull { it.pressed && !it.previousPressed }
                                 if (down != null) {
+                                    if (isPdfPageStage && !pdfScreenBounds.contains(down.position)) {
+                                        down.consume()
+                                        return@awaitEachGesture
+                                    }
                                     if (activeFlyout != FlyoutPanel.NONE) activeFlyout = FlyoutPanel.NONE
                                     val worldPos = pageScreenToWorld(down.position)
                                     val visibleIds = layers.filter { it.isVisible }.map { it.id }.toSet()
@@ -2477,6 +2802,7 @@ internal fun CizimVeBelgeEkrani(
         } else if (!selectedTool.isInk) {
             var eraserStart: List<CanvasElement>? = null
             var eraserWorking = emptyList<CanvasElement>()
+            var ignoreOutsidePageGesture = false
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2496,6 +2822,11 @@ internal fun CizimVeBelgeEkrani(
                         detectDragGestures(
                             onDragStart = { startScreen ->
                                 activeFlyout = FlyoutPanel.NONE
+                                if (isPdfPageStage && !pdfScreenBounds.contains(startScreen)) {
+                                    ignoreOutsidePageGesture = true
+                                    return@detectDragGestures
+                                }
+                                ignoreOutsidePageGesture = false
                                 if (!canDrawOnActiveLayer) {
                                     statusNotice = if (activeLayer?.isLocked == true) {
                                         "Aktif katman kilitli"
@@ -2533,6 +2864,7 @@ internal fun CizimVeBelgeEkrani(
                                 }
                             },
                             onDrag = { change, _ ->
+                                if (ignoreOutsidePageGesture) return@detectDragGestures
                                 if (!canDrawOnActiveLayer) return@detectDragGestures
                                 val worldPos = pageScreenToWorld(change.position)
                                 val prevWorld = previousEraserWorld ?: worldPos
@@ -2562,6 +2894,10 @@ internal fun CizimVeBelgeEkrani(
                                 change.consume()
                             },
                             onDragEnd = {
+                                if (ignoreOutsidePageGesture) {
+                                    ignoreOutsidePageGesture = false
+                                    return@detectDragGestures
+                                }
                                 val preview = shapePreview
                                 if (selectedTool == DrawingTool.ERASER) {
                                     val before = eraserStart
@@ -2576,6 +2912,10 @@ internal fun CizimVeBelgeEkrani(
                                 previousEraserWorld = null
                             },
                             onDragCancel = {
+                                if (ignoreOutsidePageGesture) {
+                                    ignoreOutsidePageGesture = false
+                                    return@detectDragGestures
+                                }
                                 if (selectedTool == DrawingTool.ERASER) {
                                     eraserStart?.let { elements = it }
                                     eraserStart = null
@@ -2666,7 +3006,7 @@ internal fun CizimVeBelgeEkrani(
                 .groupingBy { it.layerId }
                 .eachCount()
         }
-        NotebookSideDock(
+        if (!isFocusMode) NotebookSideDock(
             isRailVisible = isRailVisible,
             isDocumentMode = wordStyle.isDocumentMode,
             activeFlyout = activeFlyout,
@@ -2801,7 +3141,7 @@ internal fun CizimVeBelgeEkrani(
         )
         // 5. Word-style side note panel
         androidx.compose.animation.AnimatedVisibility(
-            visible = isWordNoteOpen,
+            visible = isWordNoteOpen && !isFocusMode,
             enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
             exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
             modifier = Modifier
@@ -2822,7 +3162,7 @@ internal fun CizimVeBelgeEkrani(
             )
         }
         // 6. Top-right document pill (only when not in Word Document Mode, since WordRibbonBar handles it)
-        if (onBack != null && !wordStyle.isDocumentMode) {
+        if (onBack != null && !wordStyle.isDocumentMode && !isFocusMode) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -2911,7 +3251,79 @@ internal fun CizimVeBelgeEkrani(
                 }
             }
         }
-        if (selectedTool == DrawingTool.TEXT && !wordStyle.isDocumentMode) {
+        if (isFocusMode) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(8.dp)
+                    .widthIn(max = 360.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = Color.White.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                shadowElevation = 7.dp,
+            ) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = {
+                        selectedTool = lastInkTool
+                        if (wordStyle.isDocumentMode) selectedWordTab = WordRibbonTab.DRAW
+                        focusManager.clearFocus()
+                    }) { Text("Kalem", fontSize = 12.sp) }
+                    TextButton(onClick = {
+                        selectedTool = DrawingTool.ERASER
+                        focusManager.clearFocus()
+                    }) { Text("Silgi", fontSize = 12.sp) }
+                    TextButton(onClick = {
+                        selectedTool = DrawingTool.TEXT
+                        if (wordStyle.isDocumentMode) {
+                            isReadOnlyMode = false
+                            shouldFocusDocumentText = true
+                        }
+                    }) { Text("Metin", fontSize = 12.sp) }
+                    TextButton(onClick = { performUndo() }) { Text("↶", fontSize = 18.sp) }
+                    TextButton(onClick = { performRedo() }) { Text("↷", fontSize = 18.sp) }
+                    TextButton(
+                        onClick = { goToEditorPage(currentPageIndex - 1) },
+                        enabled = currentPageIndex > 0 && !isPageFlipping,
+                    ) { Text("‹", fontSize = 18.sp) }
+                    TextButton(
+                        onClick = { goToEditorPage(currentPageIndex + 1) },
+                        enabled = currentPageIndex < editorPageCount - 1 && !isPageFlipping,
+                    ) { Text("›", fontSize = 18.sp) }
+                    TextButton(onClick = { allowFingerDrawing = !allowFingerDrawing }) {
+                        Text(if (allowFingerDrawing) "Parmak açık" else "Parmak kapalı", fontSize = 11.sp)
+                    }
+                    TextButton(onClick = { isFocusMode = false }) { Text("Menü", fontSize = 12.sp) }
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                shadowElevation = 3.dp,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        isFocusMode = true
+                        activeFlyout = FlyoutPanel.NONE
+                        isRailVisible = false
+                        focusManager.clearFocus()
+                    }) { Text("Odak modu", fontSize = 12.sp) }
+                    TextButton(onClick = { allowFingerDrawing = !allowFingerDrawing }) {
+                        Text(if (allowFingerDrawing) "Parmak açık" else "Parmak kapalı", fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        if (selectedTool == DrawingTool.TEXT && !wordStyle.isDocumentMode && !isFocusMode) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -2992,7 +3404,7 @@ internal fun CizimVeBelgeEkrani(
             }
         }
         // 7. PDF and notebook page navigation
-        if (editorPageCount > 1 || !isPdfDocument) {
+        if (!isFocusMode && (editorPageCount > 1 || !isPdfDocument)) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -3066,7 +3478,10 @@ internal fun CizimVeBelgeEkrani(
             val resizeVerticalPadding = if (resizePreviewElement.hasBackground) 16f else 8f
             BasicTextField(
                 value = canvasTextDraft,
-                onValueChange = { canvasTextDraft = it.take(100_000) },
+                onValueChange = {
+                    canvasTextDraft = it.take(100_000)
+                    markEdited()
+                },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .offset {
@@ -3418,7 +3833,7 @@ internal fun CizimVeBelgeEkrani(
             }
         }
         }
-        if (wordStyle.isDocumentMode || effectiveDocumentFormat == DocumentFormat.PDF) {
+        if (!isFocusMode && (wordStyle.isDocumentMode || effectiveDocumentFormat == DocumentFormat.PDF)) {
             WordDocumentStatusBar(
                 isDocumentMode = wordStyle.isDocumentMode,
                 wordCount = wordCount,
