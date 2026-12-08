@@ -8,6 +8,11 @@
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 .DS_Store
+
+# Signing credentials
+*.jks
+*.keystore
+*.p12
 /build
 /captures
 .externalNativeBuild

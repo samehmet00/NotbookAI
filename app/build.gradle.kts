@@ -5,27 +5,59 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Firebase project file is supplied from the Firebase console; keep local builds usable before setup.
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
+abstract class VerifyReleaseSigningConfig : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.Input
+    abstract val signingReady: org.gradle.api.provider.Property<Boolean>
+
+    @org.gradle.api.tasks.TaskAction
+    fun verify() {
+        if (!signingReady.get()) {
+            throw GradleException(
+                "Configure the NOTEBOOKIA_RELEASE_* signing properties and an existing upload keystore " +
+                    "in ~/.gradle/gradle.properties before building bundleRelease.",
+            )
+        }
+    }
+}
+
 val releaseStoreFile = providers.gradleProperty("NOTEBOOKIA_RELEASE_STORE_FILE").orNull
 val releaseStorePassword = providers.gradleProperty("NOTEBOOKIA_RELEASE_STORE_PASSWORD").orNull
 val releaseKeyAlias = providers.gradleProperty("NOTEBOOKIA_RELEASE_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.gradleProperty("NOTEBOOKIA_RELEASE_KEY_PASSWORD").orNull
 val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
-    .all { !it.isNullOrBlank() }
+    .all { !it.isNullOrBlank() } && releaseStoreFile?.let { file(it).isFile } == true
+
+val verifyReleaseSigningConfig = tasks.register<VerifyReleaseSigningConfig>("verifyReleaseSigningConfig") {
+    group = "verification"
+    description = "Checks that a signed upload bundle can be created for Google Play."
+    signingReady.set(hasReleaseSigning)
+}
+
+tasks.configureEach {
+    if (name == "bundleRelease" || name == "packageReleaseBundle") {
+        dependsOn(verifyReleaseSigningConfig)
+    }
+}
 
 android {
     namespace = "com.example.notebookia"
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            minorApiLevel = 2
+        }
     }
 
     defaultConfig {
-        applicationId = "com.example.notebookai"
+        applicationId = "com.notebookai"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -58,6 +90,13 @@ android {
 }
 
 dependencies {
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -76,17 +115,11 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
-    implementation(libs.androidx.input.motionprediction)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.androidx.junit)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

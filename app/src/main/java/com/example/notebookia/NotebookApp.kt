@@ -1,5 +1,11 @@
 package com.example.notebookia
-
+import com.example.notebookia._1_Arayuz_Ekranlar.AnaSayfaVeSolMenu.*
+import com.example.notebookia._1_Arayuz_Ekranlar.AyarlarEkrani.*
+import com.example.notebookia._1_Arayuz_Ekranlar.CizimVeBelgeEkrani.*
+import com.example.notebookia._1_Arayuz_Ekranlar.HesapVeAyarlarEkrani.HesapEkrani
+import com.example.notebookia._2_Cizim_Ve_PDF_Motoru.*
+import com.example.notebookia._4_Veri_Ve_Senkronizasyon.*
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,21 +20,19 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import com.example.notebookia.data.document.DocumentFormat
-import com.example.notebookia.ui.DocumentEditorScreen
-import com.example.notebookia.ui.ink.HomeScreen
-import com.example.notebookia.ui.ink.InkNoteStore
-import com.example.notebookia.ui.ink.InkNoteSummary
-import com.example.notebookia.ui.ink.InkPlaygroundScreen
-import com.example.notebookia.ui.ink.PaperStyle
-import com.example.notebookia.ui.ink.RecentPdfStore
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-
 @Serializable
 private data object HomeRoute : NavKey
-
+@Serializable
+private data object PrivacyPolicyRoute : NavKey
+@Serializable
+private data object AccountRoute : NavKey
+@Serializable
+private data object AiSettingsRoute : NavKey
 @Serializable
 private data class EditorRoute(
     val sessionId: String,
@@ -36,99 +40,105 @@ private data class EditorRoute(
     val paperStyleName: String,
     val documentUri: String?,
     val startInTextMode: Boolean = false,
+    val initialContent: String = "",
+    val documentFormatName: String? = null,
+    val documentDateMillis: Long = System.currentTimeMillis(),
 ) : NavKey
-
-@Serializable
-private data class DocumentRoute(
-    val sessionId: String,
-    val title: String,
-    val formatName: String,
-    val documentUri: String?,
-    val isForm: Boolean,
-) : NavKey
-
+private fun documentNoteId(uri: String): String =
+    "document:" + UUID.nameUUIDFromBytes(uri.toByteArray(Charsets.UTF_8)).toString()
 @Composable
 fun NotebookApp() {
     val backStack = rememberNavBackStack(HomeRoute)
     val context = LocalContext.current
-    val recentStore = remember(context) { RecentPdfStore(context.applicationContext) }
-    val noteStore = remember(context) { InkNoteStore(context.applicationContext) }
+    val recentStore = remember(context) { SonBelgelerDeposu(context.applicationContext) }
+    val noteStore = remember(context) { BelgeVeritabani(context.applicationContext) }
+    val accountManager = remember(context) { GoogleHesapYoneticisi(context.applicationContext) }
+    val cloudSync = remember(context) { NotBulutSenkronizasyonu(context.applicationContext) }
     val scope = rememberCoroutineScope()
-    var recentPdfs by remember { mutableStateOf(recentStore.load()) }
+    var recentPdfs by remember { mutableStateOf(emptyList<RecentPdf>()) }
     var savedNotes by remember { mutableStateOf(emptyList<InkNoteSummary>()) }
-    LaunchedEffect(noteStore) { savedNotes = noteStore.listNotes() }
+    LaunchedEffect(recentStore) { recentPdfs = recentStore.load() }
+    LaunchedEffect(noteStore, accountManager, cloudSync) {
+        if (accountManager.aktifHesap() != null) {
+            runCatching { cloudSync.tumNotlariEslestir(noteStore) }
+        }
+        savedNotes = noteStore.listNotes()
+    }
+    fun rememberRecentDocument(uri: Uri, title: String, documentDateMillis: Long) {
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                // Try taking read+write permission, fall back to read-only persistable permission
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                    )
+                }.recoverCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+                // Cache imported file locally so reopening NEVER fails or shows a blank page!
+                DocumentCache.cacheFileLocally(context, uri)
+            }
+            recentPdfs = recentStore.add(uri, title, documentDateMillis)
+        }
+    }
     val activeKey = backStack.lastOrNull()
-    val isEditor = activeKey is EditorRoute || activeKey is DocumentRoute
-    val protectsFile = activeKey is EditorRoute || activeKey is DocumentRoute
-
+    val isEditor = activeKey is EditorRoute
     SideEffect {
         (context as? MainActivity)?.setWindowMode(
             editorMode = isEditor,
-            protectDocument = protectsFile,
+            protectDocument = false,
         )
     }
-
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
         entryProvider = { key ->
             when (key) {
                 is HomeRoute -> NavEntry(key) {
-                    HomeScreen(
+                    AnaSayfa(
                         recentPdfs = recentPdfs,
                         savedNotes = savedNotes,
-                        onCreateDocument = { template ->
+                        onCreateDocument = { template, documentDateMillis ->
                             backStack.add(
                                 EditorRoute(
                                     sessionId = UUID.randomUUID().toString(),
                                     title = template.title,
-                                    paperStyleName = template.paperStyle.name,
+                                    paperStyleName = PaperStyle.BLANK.name,
                                     documentUri = null,
-                                    startInTextMode = true,
+                                    startInTextMode = false,
+                                    documentDateMillis = documentDateMillis,
                                 ),
                             )
                         },
-                        onOpenFile = { uri, title, format, canReopen ->
-                            if (canReopen) recentPdfs = recentStore.add(uri, title, format)
-                            if (format == DocumentFormat.PDF) {
-                                backStack.add(
+                        onOpenFile = { uri, title, format, documentDateMillis ->
+                            rememberRecentDocument(uri, title, documentDateMillis)
+                            when (format) {
+                                DocumentFormat.PDF -> backStack.add(
                                     EditorRoute(
                                         sessionId = UUID.randomUUID().toString(),
                                         title = title,
                                         paperStyleName = PaperStyle.DOT.name,
                                         documentUri = uri.toString(),
-                                    ),
-                                )
-                            } else {
-                                backStack.add(
-                                    DocumentRoute(
-                                        sessionId = UUID.randomUUID().toString(),
-                                        title = title,
-                                        formatName = format.name,
-                                        documentUri = uri.toString(),
-                                        isForm = false,
+                                        documentFormatName = DocumentFormat.PDF.name,
+                                        documentDateMillis = documentDateMillis,
                                     ),
                                 )
                             }
                         },
                         onOpenRecent = { recent ->
-                            if (recent.format == DocumentFormat.PDF) {
-                                backStack.add(
+                            when (recent.format) {
+                                DocumentFormat.PDF -> backStack.add(
                                     EditorRoute(
                                         sessionId = UUID.randomUUID().toString(),
                                         title = recent.title,
                                         paperStyleName = PaperStyle.DOT.name,
                                         documentUri = recent.uri,
-                                    ),
-                                )
-                            } else {
-                                backStack.add(
-                                    DocumentRoute(
-                                        sessionId = UUID.randomUUID().toString(),
-                                        title = recent.title,
-                                        formatName = recent.format.name,
-                                        documentUri = recent.uri,
-                                        isForm = false,
+                                        documentFormatName = DocumentFormat.PDF.name,
+                                        documentDateMillis = recent.documentDateMillis,
                                     ),
                                 )
                             }
@@ -140,49 +150,74 @@ fun NotebookApp() {
                                     title = note.title,
                                     paperStyleName = note.paperStyleName,
                                     documentUri = null,
+                                    documentDateMillis = note.documentDateMillis,
                                 ),
                             )
                         },
+                        onRemoveRecent = { recent ->
+                            scope.launch {
+                                recentPdfs = recentStore.remove(recent.uri)
+                                noteStore.delete(documentNoteId(recent.uri))
+                            }
+                        },
+                        onDeleteNote = { note ->
+                            scope.launch {
+                                runCatching {
+                                    cloudSync.buluttanSil(note.id)
+                                    noteStore.delete(note.id)
+                                }.onSuccess { savedNotes = noteStore.listNotes() }
+                            }
+                        },
+                        onOpenPrivacyPolicy = { backStack.add(PrivacyPolicyRoute) },
+                        onOpenAccount = { backStack.add(AccountRoute) },
+                        onOpenAiSettings = { backStack.add(AiSettingsRoute) },
                     )
                 }
-
                 is EditorRoute -> NavEntry(key) {
                     val style = PaperStyle.entries.firstOrNull { it.name == key.paperStyleName }
                         ?: PaperStyle.DOT
-                    InkPlaygroundScreen(
+                    CizimVeBelgeEkrani(
                         sessionId = key.sessionId,
+                        noteId = key.documentUri?.let(::documentNoteId) ?: key.sessionId,
                         initialTitle = key.title,
                         initialPaperStyle = style,
                         documentUri = key.documentUri?.let(Uri::parse),
                         startInTextMode = key.startInTextMode,
-                        noteStore = noteStore,
-                        onNoteSaved = { scope.launch { savedNotes = noteStore.listNotes() } },
-                        onBack = { backStack.removeLastOrNull() },
-                    )
-                }
-
-                is DocumentRoute -> NavEntry(key) {
-                    val format = DocumentFormat.entries.firstOrNull { it.name == key.formatName }
-                        ?: DocumentFormat.TEXT
-                    DocumentEditorScreen(
-                        sessionId = key.sessionId,
-                        initialFormat = format,
-                        initialTitle = key.title,
-                        documentUri = key.documentUri?.let(Uri::parse),
-                        isForm = key.isForm,
-                        onBack = { backStack.removeLastOrNull() },
-                        onDocumentSaved = { uri, title, savedFormat ->
-                            val canReopen = runCatching {
-                                context.contentResolver.takePersistableUriPermission(
-                                    uri,
-                                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                                )
-                            }.isSuccess
-                            if (canReopen) recentPdfs = recentStore.add(uri, title, savedFormat)
+                        initialContent = key.initialContent,
+                        initialDocumentDateMillis = key.documentDateMillis,
+                        documentFormat = key.documentFormatName?.let { name ->
+                            DocumentFormat.entries.firstOrNull { it.name == name }
                         },
+                        noteStore = noteStore,
+                        onNoteSaved = { summary ->
+                            scope.launch {
+                                savedNotes = noteStore.listNotes()
+                                runCatching { cloudSync.esitlenenNotuYukle(noteStore, summary.id) }
+                            }
+                        },
+                        onConvertNoteToPdf = { id ->
+                            cloudSync.buluttanSil(id)
+                            noteStore.delete(id)
+                            savedNotes = noteStore.listNotes()
+                            backStack.removeLastOrNull()
+                        },
+                        onBack = { backStack.removeLastOrNull() },
                     )
                 }
-
+                is PrivacyPolicyRoute -> NavEntry(key) {
+                    GizlilikEkrani(onBack = { backStack.removeLastOrNull() })
+                }
+                is AccountRoute -> NavEntry(key) {
+                    HesapEkrani(
+                        noteStore = noteStore,
+                        onBack = { backStack.removeLastOrNull() },
+                        onOpenAiSettings = { backStack.add(AiSettingsRoute) },
+                        onNotesChanged = { scope.launch { savedNotes = noteStore.listNotes() } },
+                    )
+                }
+                is AiSettingsRoute -> NavEntry(key) {
+                    YapayZekaAyarEkrani(onBack = { backStack.removeLastOrNull() })
+                }
                 else -> error("Unknown navigation key: $key")
             }
         },
